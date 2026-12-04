@@ -16,7 +16,7 @@ Each request generates **one** complete visual task:
 ## Setup & Installation (Windows / PowerShell)
 
 ```powershell
-cd aerovana
+cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -30,7 +30,7 @@ copy .env.example .env
 ## Running the FastAPI Backend
 
 ```powershell
-cd aerovana
+cd backend
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
@@ -44,7 +44,7 @@ cd aerovana
 ## Running Tests
 
 ```powershell
-cd aerovana
+cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 

@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+from app.providers.vision.gemini_provider import GeminiVisionProvider
 from app.schemas.scene import SceneConfig
 from app.schemas.task import VisualQuestion
-from app.services.evaluation import EvaluationService, score_response
+from app.services.evaluation import (
+    EvaluationService,
+    build_provider_registry,
+    score_response,
+)
 from app.services.task_pipeline import TaskPipeline
 
 
@@ -49,7 +54,9 @@ def test_evaluation_mock_and_unconfigured_gemini() -> None:
     pipeline = TaskPipeline()
     task, image_path = pipeline.generate_task(SceneConfig(seed=888, capability="mixed"))
 
-    service = EvaluationService()
+    registry = build_provider_registry()
+    registry["gemini-2.5-flash"] = GeminiVisionProvider(model_id="gemini-2.5-flash", api_key="")
+    service = EvaluationService(registry=registry)
     result = service.evaluate_task(
         task=task,
         image_path=image_path,
