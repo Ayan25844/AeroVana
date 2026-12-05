@@ -7,7 +7,7 @@ import httpx
 from app.main import create_app
 
 
-def test_end_to_end_api_workflow(isolated_db: str) -> None:
+def test_end_to_end_api_workflow(isolated_db) -> None:
     async def _run() -> None:
         app = create_app()
         transport = httpx.ASGITransport(app=app)
@@ -17,6 +17,7 @@ def test_end_to_end_api_workflow(isolated_db: str) -> None:
             assert health_resp.status_code == 200
             health_data = health_resp.json()
             assert health_data["status"] == "ok"
+            assert health_data["environment"] == "development"
             assert health_data["image_provider"]["status"] == "available"
 
             # 2. Generate one task
@@ -37,9 +38,7 @@ def test_end_to_end_api_workflow(isolated_db: str) -> None:
             task_id = task["id"]
             assert task["status"] == "completed"
             assert task["validation"]["status"] == "passed"
-            assert task["image"]["url"] == (
-                f"https://testproject.supabase.co/storage/v1/object/public/aerovana-scenes/{task_id}.png"
-            )
+            assert task["image"]["url"] == f"http://localhost:8000/generated/{task_id}.png"
             assert 3 <= len(task["questions"]) <= 5
             assert len(task["entities"]) > 0
 

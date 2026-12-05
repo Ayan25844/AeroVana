@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 BASE_DIR = Path(__file__).resolve().parents[2]
+VALID_ENVIRONMENTS = ("development", "production")
 
 
 class Settings(BaseSettings):
@@ -32,6 +33,19 @@ class Settings(BaseSettings):
     aerovana_generated_dir: str = Field(
         default="data/generated", alias="AEROVANA_GENERATED_DIR"
     )
+    aerovana_sqlite_path: Optional[str] = Field(
+        default=None, alias="AEROVANA_SQLITE_PATH"
+    )
+
+    @field_validator("aerovana_env")
+    @classmethod
+    def _validate_aerovana_env(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in VALID_ENVIRONMENTS:
+            raise ValueError(
+                f"Invalid AEROVANA_ENV={value!r}. Expected one of: {', '.join(VALID_ENVIRONMENTS)}."
+            )
+        return normalized
 
     database_url: Optional[str] = Field(default=None, alias="DATABASE_URL")
     test_database_url: Optional[str] = Field(default=None, alias="TEST_DATABASE_URL")
@@ -78,6 +92,47 @@ class Settings(BaseSettings):
     @property
     def generated_dir(self) -> Path:
         return self.resolve_path(self.aerovana_generated_dir)
+
+    @property
+    def is_production(self) -> bool:
+        return self.aerovana_env == "production"
+
+    @property
+    def is_development(self) -> bool:
+        return self.aerovana_env == "development"
+
+    @property
+    def database_backend(self) -> Literal["sqlite", "postgres"]:
+        return "postgres" if self.is_production else "sqlite"
+
+    @property
+    def storage_backend(self) -> Literal["local", "supabase"]:
+        return "supabase" if self.is_production else "local"
+
+    @property
+    def sqlite_path(self) -> Path:
+        if self.aerovana_sqlite_path and self.aerovana_sqlite_path.strip():
+            return self.resolve_path(self.aerovana_sqlite_path.strip())
+        return self.data_dir / "aerovana.sqlite3"
+
+    def validate_production_settings(self) -> None:
+        """Ensure all required PostgreSQL and Supabase Storage settings are present in production."""
+        if not self.is_production:
+            return
+        missing: list[str] = []
+        if not self.database_url or not self.database_url.strip():
+            missing.append("DATABASE_URL")
+        if not self.supabase_url or not self.supabase_url.strip():
+            missing.append("SUPABASE_URL")
+        if not self.supabase_service_role_key or not self.supabase_service_role_key.strip():
+            missing.append("SUPABASE_SERVICE_ROLE_KEY")
+        if not self.supabase_storage_bucket or not self.supabase_storage_bucket.strip():
+            missing.append("SUPABASE_STORAGE_BUCKET")
+        if missing:
+            raise RuntimeError(
+                "AEROVANA_ENV=production requires the following environment variables: "
+                + ", ".join(missing)
+            )
 
     def resolved_database_url(self, *, use_test: bool = False) -> str:
         """Return the configured PostgreSQL connection URL from environment variables."""

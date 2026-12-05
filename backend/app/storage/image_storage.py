@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 import httpx
 from PIL import Image
@@ -31,7 +31,7 @@ def is_supabase_storage_url(url: str | None) -> bool:
 
 
 class ImageStorage:
-    """Manages local PNG caching and durable Supabase Storage persistence."""
+    """Manages local PNG storage (development) and Supabase Storage persistence (production)."""
 
     def __init__(
         self,
@@ -40,11 +40,23 @@ class ImageStorage:
         service_role_key: str | None = None,
         bucket: str | None = None,
         http_client: httpx.Client | None = None,
+        mode: Literal["local", "supabase"] | None = None,
+        public_base_url: str | None = None,
     ):
         settings = get_settings()
+        self.mode: Literal["local", "supabase"] = mode or settings.storage_backend
         self.generated_dir = generated_dir or settings.generated_dir
-        self._supabase_url = supabase_url.rstrip("/") if supabase_url else settings.supabase_url
-        self._service_role_key = service_role_key or settings.supabase_service_role_key
+        self.public_base_url = (
+            public_base_url or settings.aerovana_public_base_url or "http://localhost:8000"
+        ).strip().rstrip("/")
+        if self.mode == "supabase":
+            self._supabase_url = (
+                supabase_url.rstrip("/") if supabase_url else settings.supabase_url
+            )
+            self._service_role_key = service_role_key or settings.supabase_service_role_key
+        else:
+            self._supabase_url = supabase_url.rstrip("/") if supabase_url else None
+            self._service_role_key = service_role_key
         self.bucket = (bucket or settings.supabase_storage_bucket or "aerovana-scenes").strip()
         self._http_client = http_client
         self.generated_dir.mkdir(parents=True, exist_ok=True)
@@ -74,6 +86,9 @@ class ImageStorage:
 
     def object_path_for_task(self, task_id: str) -> str:
         return f"{task_id}.png"
+
+    def local_public_url_for_task(self, task_id: str) -> str:
+        return f"{self.public_base_url}/generated/{self.object_path_for_task(task_id)}"
 
     def public_url_for_object(self, object_path: str) -> str:
         clean_object = object_path.lstrip("/")
@@ -127,10 +142,17 @@ class ImageStorage:
         )
 
     def save_image(self, task_id: str, image: Image.Image) -> StoredImage:
-        """Write PNG to local cache directory and upload to Supabase Storage."""
+        """Write PNG locally, and upload to Supabase Storage when running in supabase mode."""
         local_path = self.image_path_for_task(task_id)
         local_path.parent.mkdir(parents=True, exist_ok=True)
         image.save(local_path, format="PNG")
+        if self.mode == "local":
+            object_path = self.object_path_for_task(task_id)
+            return StoredImage(
+                local_path=local_path,
+                public_url=self.local_public_url_for_task(task_id),
+                object_path=object_path,
+            )
         return self.upload_file(task_id, local_path, upsert=True)
 
     def object_exists(self, object_path: str) -> bool:
