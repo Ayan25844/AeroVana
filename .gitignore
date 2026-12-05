@@ -34,3 +34,10 @@ __pycache__/
 .pytest_cache/
 backend/data/database/
 backend/data/generated/
+backend/data/*.sqlite3
+backend/data/*.sqlite3-wal
+backend/data/*.sqlite3-shm
+backend/data/*.db
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm

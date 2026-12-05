@@ -10,6 +10,7 @@ from fastapi.responses import Response
 from app.api.routes import analytics, evaluations, health, tasks
 from app.core.config import get_settings
 from app.core.database import close_pools, init_pool, verify_schema
+from app.core.migrations import apply_sqlite_migrations
 
 
 logging.basicConfig(
@@ -22,7 +23,11 @@ logging.basicConfig(
 async def lifespan(_app: FastAPI):
     settings = get_settings()
     settings.generated_dir.mkdir(parents=True, exist_ok=True)
-    init_pool()
+    if settings.is_production:
+        settings.validate_production_settings()
+        init_pool()
+    else:
+        apply_sqlite_migrations(settings.sqlite_path)
     verify_schema()
     try:
         yield
@@ -53,8 +58,9 @@ def create_app() -> FastAPI:
         safe_name = filename.strip()
         if "/" in safe_name or "\\" in safe_name or ".." in safe_name:
             raise HTTPException(status_code=400, detail="Invalid filename.")
-        file_path = (settings.generated_dir / safe_name).resolve()
-        if not str(file_path).startswith(str(settings.generated_dir.resolve())) or not file_path.is_file():
+        generated_root = settings.generated_dir.resolve()
+        file_path = (generated_root / safe_name).resolve()
+        if not file_path.is_relative_to(generated_root) or not file_path.is_file():
             raise HTTPException(status_code=404, detail="Generated image not found.")
         return Response(content=file_path.read_bytes(), media_type="image/png")
 
