@@ -5,7 +5,7 @@ from app.services.task_pipeline import TaskPipeline
 from app.services.task_validator import TaskValidator
 
 
-def test_validation_passes_on_valid_task() -> None:
+def test_validation_passes_on_valid_task(isolated_db: str) -> None:
     pipeline = TaskPipeline()
     task, image_path = pipeline.generate_task(SceneConfig(seed=321, capability="mixed"))
 
@@ -16,7 +16,7 @@ def test_validation_passes_on_valid_task() -> None:
     assert image_path.exists()
 
 
-def test_validation_catches_inconsistent_metadata() -> None:
+def test_validation_catches_inconsistent_metadata(isolated_db: str) -> None:
     pipeline = TaskPipeline()
     validator = TaskValidator()
     task, image_path = pipeline.generate_task(SceneConfig(seed=654, capability="mixed"))
@@ -35,7 +35,7 @@ def test_validation_catches_inconsistent_metadata() -> None:
     assert check_map["reference_answers"] == "failed"
 
 
-def test_validation_catches_missing_image() -> None:
+def test_validation_catches_missing_image(isolated_db: str) -> None:
     pipeline = TaskPipeline()
     validator = TaskValidator()
     task, image_path = pipeline.generate_task(SceneConfig(seed=777))

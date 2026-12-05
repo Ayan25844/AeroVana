@@ -67,7 +67,7 @@ async def validate_task(task_id: str) -> VisualTask:
         human_review_status=prev_review,
         human_review_notes=prev_notes,
     )
-    repo.save(task, image_path=image_path)
+    repo.save(task)
     return task
 
 
@@ -91,5 +91,5 @@ async def submit_human_review(task_id: str, body: HumanReviewRequest) -> VisualT
         task.validation.human_review_status = body.status
         task.validation.human_review_notes = body.notes
 
-    repo.save(task, image_path=image_path)
+    repo.save(task)
     return task

@@ -32,8 +32,24 @@ class Settings(BaseSettings):
     aerovana_generated_dir: str = Field(
         default="data/generated", alias="AEROVANA_GENERATED_DIR"
     )
-    aerovana_db_path: str = Field(
-        default="data/database/aerovana.db", alias="AEROVANA_DB_PATH"
+
+    database_url: Optional[str] = Field(default=None, alias="DATABASE_URL")
+    test_database_url: Optional[str] = Field(default=None, alias="TEST_DATABASE_URL")
+    database_ssl_mode: Optional[str] = Field(default=None, alias="DATABASE_SSL_MODE")
+    database_use_pool: bool = Field(default=True, alias="DATABASE_USE_POOL")
+    database_pool_min_size: int = Field(default=1, alias="DATABASE_POOL_MIN_SIZE")
+    database_pool_max_size: int = Field(default=10, alias="DATABASE_POOL_MAX_SIZE")
+    database_pool_timeout: float = Field(default=30.0, alias="DATABASE_POOL_TIMEOUT")
+    database_prepare_threshold: Optional[int] = Field(
+        default=None, alias="DATABASE_PREPARE_THRESHOLD"
+    )
+
+    supabase_url: Optional[str] = Field(default=None, alias="SUPABASE_URL")
+    supabase_service_role_key: Optional[str] = Field(
+        default=None, alias="SUPABASE_SERVICE_ROLE_KEY"
+    )
+    supabase_storage_bucket: str = Field(
+        default="aerovana-scenes", alias="SUPABASE_STORAGE_BUCKET"
     )
 
     aerovana_cors_origins: str = Field(
@@ -63,9 +79,35 @@ class Settings(BaseSettings):
     def generated_dir(self) -> Path:
         return self.resolve_path(self.aerovana_generated_dir)
 
-    @property
-    def db_path(self) -> Path:
-        return self.resolve_path(self.aerovana_db_path)
+    def resolved_database_url(self, *, use_test: bool = False) -> str:
+        """Return the configured PostgreSQL connection URL from environment variables."""
+        url = (self.test_database_url if use_test and self.test_database_url else self.database_url)
+        if not url or not url.strip():
+            var_name = "TEST_DATABASE_URL or DATABASE_URL" if use_test else "DATABASE_URL"
+            raise RuntimeError(
+                f"{var_name} is not set. Configure a PostgreSQL connection string in your environment or .env file."
+            )
+        return url.strip()
+
+    def resolved_supabase_url(self) -> str:
+        """Return the configured Supabase project root URL without /rest/v1 or trailing slash."""
+        if not self.supabase_url or not self.supabase_url.strip():
+            raise RuntimeError(
+                "SUPABASE_URL is not set. Configure your Supabase project URL in the backend environment."
+            )
+        url = self.supabase_url.strip().rstrip("/")
+        for suffix in ("/rest/v1", "/storage/v1"):
+            if url.endswith(suffix):
+                url = url[: -len(suffix)]
+        return url.rstrip("/")
+
+    def resolved_supabase_service_role_key(self) -> str:
+        """Return the backend-only Supabase service-role key."""
+        if not self.supabase_service_role_key or not self.supabase_service_role_key.strip():
+            raise RuntimeError(
+                "SUPABASE_SERVICE_ROLE_KEY is not set. Configure it in the backend environment."
+            )
+        return self.supabase_service_role_key.strip()
 
     @property
     def cors_origins(self) -> list[str]:

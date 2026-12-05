@@ -49,9 +49,11 @@ class TaskPipeline:
         planned = self.planner.plan(config)
         logger.info("Planned scene %s (seed=%s, objects=%d)", task_id, planned.seed, len(planned.objects))
 
-        # 2. Render image from explicit specification
+        # 2. Render image from explicit specification and upload to Supabase Storage
         image = self.renderer.render(planned)
-        image_path, image_url = self.image_storage.save_image(task_id, image)
+        stored_image = self.image_storage.save_image(task_id, image)
+        image_path = stored_image.local_path
+        image_url = stored_image.public_url
 
         # 3. Extract independent ground-truth scene graph
         entities = self.ground_truth.build_entities(planned)
@@ -80,7 +82,7 @@ class TaskPipeline:
         # 6. Independent automated validation
         task.validation = self.validator.validate(task, image_path=image_path)
 
-        # 7. Persist to SQLite
-        self.task_repo.save(task, image_path=image_path)
+        # 7. Persist to PostgreSQL (store durable Supabase object path, not local cache path)
+        self.task_repo.save(task, image_path=stored_image.object_path)
         logger.info("Generated and persisted task %s (validation=%s)", task_id, task.validation.status)
         return task, image_path

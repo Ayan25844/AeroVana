@@ -1,25 +1,46 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from app.core.database import get_connection
 from app.schemas.task import TaskSummary, VisualTask
+from app.storage.image_storage import ImageStorage, ImageStorageError
+
+logger = logging.getLogger(__name__)
+
+
+def _deserialize_task(raw_payload: Any) -> VisualTask:
+    if isinstance(raw_payload, (dict, list)):
+        return VisualTask.model_validate(raw_payload)
+    return VisualTask.model_validate_json(raw_payload)
+
+
+def _format_timestamp(value: Any) -> str:
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    return str(value)
 
 
 class TaskRepository:
-    """SQLite persistence for generated VisualTasks."""
+    """PostgreSQL persistence for generated VisualTasks."""
 
-    def __init__(self, db_path: Path | None = None):
-        self.db_path = db_path
+    def __init__(
+        self,
+        database_url: str | None = None,
+        image_storage: ImageStorage | None = None,
+    ):
+        self.database_url = database_url
+        self.image_storage = image_storage
 
-    def save(self, task: VisualTask, image_path: Path | None = None) -> None:
+    def save(self, task: VisualTask, image_path: Path | str | None = None) -> None:
         validation_status = task.validation.status if task.validation else "pending"
         human_review_status = task.validation.human_review_status if task.validation else "unreviewed"
         image_url = task.image.url if task.image else None
         payload = task.model_dump_json()
 
-        with get_connection(self.db_path) as conn:
+        with get_connection(self.database_url) as conn:
             conn.execute(
                 """
                 INSERT INTO tasks (
@@ -27,17 +48,22 @@ class TaskRepository:
                     environment, flood_severity, weather, camera_perspective,
                     capability, difficulty, validation_status, human_review_status,
                     question_count, image_path, image_url, payload_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (
+                    %s, %s, %s, %s, %s::timestamptz,
+                    %s, %s, %s, %s,
+                    %s, %s, %s, %s,
+                    %s, %s, %s, %s::jsonb
+                )
                 ON CONFLICT(id) DO UPDATE SET
-                    status = excluded.status,
-                    generation_stage = excluded.generation_stage,
-                    error = excluded.error,
-                    validation_status = excluded.validation_status,
-                    human_review_status = excluded.human_review_status,
-                    question_count = excluded.question_count,
-                    image_path = excluded.image_path,
-                    image_url = excluded.image_url,
-                    payload_json = excluded.payload_json
+                    status = EXCLUDED.status,
+                    generation_stage = EXCLUDED.generation_stage,
+                    error = EXCLUDED.error,
+                    validation_status = EXCLUDED.validation_status,
+                    human_review_status = EXCLUDED.human_review_status,
+                    question_count = EXCLUDED.question_count,
+                    image_path = COALESCE(EXCLUDED.image_path, tasks.image_path),
+                    image_url = EXCLUDED.image_url,
+                    payload_json = EXCLUDED.payload_json
                 """,
                 (
                     task.id,
@@ -61,24 +87,45 @@ class TaskRepository:
             )
 
     def get(self, task_id: str) -> Optional[VisualTask]:
-        with get_connection(self.db_path) as conn:
+        with get_connection(self.database_url) as conn:
             row = conn.execute(
-                "SELECT payload_json FROM tasks WHERE id = ?",
+                "SELECT payload_json FROM tasks WHERE id = %s",
                 (task_id,),
             ).fetchone()
         if row is None:
             return None
-        return VisualTask.model_validate_json(row["payload_json"])
+        return _deserialize_task(row["payload_json"])
 
     def get_image_path(self, task_id: str) -> Optional[Path]:
-        with get_connection(self.db_path) as conn:
+        """Resolve a local PNG path from legacy local paths, local cache, or Supabase URL."""
+        with get_connection(self.database_url) as conn:
             row = conn.execute(
-                "SELECT image_path FROM tasks WHERE id = ?",
+                "SELECT image_path, image_url FROM tasks WHERE id = %s",
                 (task_id,),
             ).fetchone()
-        if row is None or not row["image_path"]:
+        if row is None:
             return None
-        return Path(row["image_path"])
+
+        raw_path = row["image_path"]
+        if raw_path:
+            local_candidate = Path(raw_path)
+            if local_candidate.is_file():
+                return local_candidate
+
+        storage = self.image_storage or ImageStorage()
+        cached_path = storage.image_path_for_task(task_id)
+        if cached_path.is_file():
+            return cached_path
+
+        image_url = row["image_url"]
+        if image_url and (image_url.startswith("http://") or image_url.startswith("https://")):
+            try:
+                return storage.download_to_cache(task_id, image_url)
+            except ImageStorageError as exc:
+                logger.warning("Failed to resolve remote image for task '%s': %s", task_id, exc)
+                return None
+
+        return None
 
     def list_summaries(
         self,
@@ -91,19 +138,19 @@ class TaskRepository:
         clauses: list[str] = []
         params: list[object] = []
         if environment:
-            clauses.append("environment = ?")
+            clauses.append("environment = %s")
             params.append(environment)
         if capability:
-            clauses.append("capability = ?")
+            clauses.append("capability = %s")
             params.append(capability)
         if validation_status:
-            clauses.append("validation_status = ?")
+            clauses.append("validation_status = %s")
             params.append(validation_status)
 
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         params.extend([limit, offset])
 
-        with get_connection(self.db_path) as conn:
+        with get_connection(self.database_url) as conn:
             rows = conn.execute(
                 f"""
                 SELECT id, status, created_at, environment, flood_severity,
@@ -111,7 +158,7 @@ class TaskRepository:
                 FROM tasks
                 {where_sql}
                 ORDER BY created_at DESC
-                LIMIT ? OFFSET ?
+                LIMIT %s OFFSET %s
                 """,
                 params,
             ).fetchall()
@@ -120,7 +167,7 @@ class TaskRepository:
             TaskSummary(
                 id=r["id"],
                 status=r["status"],
-                created_at=r["created_at"],
+                created_at=_format_timestamp(r["created_at"]),
                 environment=r["environment"],
                 flood_severity=r["flood_severity"],
                 capability=r["capability"],
@@ -133,8 +180,8 @@ class TaskRepository:
         ]
 
     def list_all_tasks(self) -> list[VisualTask]:
-        with get_connection(self.db_path) as conn:
+        with get_connection(self.database_url) as conn:
             rows = conn.execute(
                 "SELECT payload_json FROM tasks ORDER BY created_at DESC"
             ).fetchall()
-        return [VisualTask.model_validate_json(r["payload_json"]) for r in rows]
+        return [_deserialize_task(r["payload_json"]) for r in rows]
