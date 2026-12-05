@@ -7,7 +7,7 @@ import httpx
 from app.main import create_app
 
 
-def test_end_to_end_api_workflow() -> None:
+def test_end_to_end_api_workflow(isolated_db: str) -> None:
     async def _run() -> None:
         app = create_app()
         transport = httpx.ASGITransport(app=app)
@@ -37,6 +37,9 @@ def test_end_to_end_api_workflow() -> None:
             task_id = task["id"]
             assert task["status"] == "completed"
             assert task["validation"]["status"] == "passed"
+            assert task["image"]["url"] == (
+                f"https://testproject.supabase.co/storage/v1/object/public/aerovana-scenes/{task_id}.png"
+            )
             assert 3 <= len(task["questions"]) <= 5
             assert len(task["entities"]) > 0
 

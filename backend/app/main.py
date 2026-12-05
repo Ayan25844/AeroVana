@@ -9,7 +9,7 @@ from fastapi.responses import Response
 
 from app.api.routes import analytics, evaluations, health, tasks
 from app.core.config import get_settings
-from app.core.database import init_db
+from app.core.database import close_pools, init_pool, verify_schema
 
 
 logging.basicConfig(
@@ -22,14 +22,17 @@ logging.basicConfig(
 async def lifespan(_app: FastAPI):
     settings = get_settings()
     settings.generated_dir.mkdir(parents=True, exist_ok=True)
-    init_db(settings.db_path)
-    yield
+    init_pool()
+    verify_schema()
+    try:
+        yield
+    finally:
+        close_pools()
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
     settings.generated_dir.mkdir(parents=True, exist_ok=True)
-    init_db(settings.db_path)
 
     app = FastAPI(
         title="AeroVana Synthetic Visual Task & Evaluation Engine",

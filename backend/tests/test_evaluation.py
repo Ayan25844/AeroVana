@@ -50,7 +50,7 @@ def test_deterministic_scoring_rules() -> None:
     assert score_response(q_spatial, "right")[:3] == (0.0, False, "scored")
 
 
-def test_evaluation_mock_and_unconfigured_gemini() -> None:
+def test_evaluation_mock_and_unconfigured_gemini(isolated_db: str) -> None:
     pipeline = TaskPipeline()
     task, image_path = pipeline.generate_task(SceneConfig(seed=888, capability="mixed"))
 
