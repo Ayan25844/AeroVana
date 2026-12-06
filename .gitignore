@@ -36,7 +36,10 @@ __pycache__/
 .pytest_cache/
 backend/data/database/
 backend/data/generated/
-backend/data/datasets/
+backend/data/datasets/*
+!backend/data/datasets/curated/
+backend/data/datasets/curated/*
+!backend/data/datasets/curated/background_metadata.json
 backend/data/*.sqlite3
 backend/data/*.sqlite3-wal
 backend/data/*.sqlite3-shm
