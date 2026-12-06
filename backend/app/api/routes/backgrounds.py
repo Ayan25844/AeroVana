@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from app.datasets.background_selector import BackgroundSelector, _is_eligible, _resolve_image_path
+from app.datasets.background_selector import BackgroundSelector, _ensure_local_asset, _is_eligible
 
 
 router = APIRouter(prefix="/backgrounds", tags=["backgrounds"])
@@ -71,7 +71,7 @@ async def get_background_image(background_id: str) -> Response:
     catalog = selector.load_catalog()
     for entry in catalog.entries:
         if entry.background_id == background_id:
-            img_path = _resolve_image_path(entry.local_path)
+            img_path = _ensure_local_asset(entry.local_path)
             if not img_path.is_file():
                 raise HTTPException(status_code=404, detail="Background image file missing.")
             ext = img_path.suffix.lower()

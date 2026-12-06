@@ -47,4 +47,4 @@ See [backend/README.md](backend/README.md) for full setup details.
 ## Production Deployment
 
 - **Frontend (Vercel)**: Set `NEXT_PUBLIC_API_BASE_URL` to your Railway backend URL (e.g. `https://<your-railway-service>.up.railway.app/api/v1`). Never expose `DATABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY` to `NEXT_PUBLIC_*` variables.
-- **Backend (Railway)**: Set `AEROVANA_ENV=production`, `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`, and `AEROVANA_CORS_ORIGINS` (your Vercel URL). Run PostgreSQL migrations with `python -m app.core.migrations`.
+- **Backend (Railway)**: Set `AEROVANA_ENV=production`, `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`, `AEROVANA_CORS_ORIGINS` (your Vercel URL), plus `AGNES_API_KEY` (curated scene editing) and `GEMINI_API_KEY` (NLP scene parsing & Gemini vision evaluation). Sync curated backgrounds to Supabase Storage with `python backend/scripts/upload_curated_to_supabase.py` and run PostgreSQL migrations with `python -m app.core.migrations`.

@@ -75,6 +75,7 @@ AeroVana supports real aerial flood-background datasets (`AEROVANA_DATASETS_DIR`
 - **Dataset preparation scripts** (in `backend/scripts/`):
   - `download_flood_datasets.py` — downloads and extracts flood imagery datasets into `data/datasets/`
   - `classify_backgrounds.py` — classifies and builds `data/datasets/curated/background_metadata.json`
+  - `upload_curated_to_supabase.py` — normalizes paths in `background_metadata.json` to relative POSIX paths and uploads curated images/masks to `curated/` in Supabase Storage
 - **Optional external providers** (configured in `backend/.env`):
   - `GEMINI_API_KEY` & `AEROVANA_GEMINI_MODEL` (default `gemini-3.5-flash-lite`) — enables `GeminiVisionProvider` evaluation and `GeminiNLPSceneParser` (`/api/v1/tasks/parse-nlp`)
   - `AGNES_API_KEY`, `AGNES_IMAGE_MODEL` (default `agnes-image-2.5-flash`), `AGNES_TIMEOUT_SECONDS` — enables `AgnesImageProvider` image-to-image scene editing
@@ -93,6 +94,7 @@ cd backend
 - Interactive OpenAPI docs: `http://localhost:8000/docs`
 - Generated images (development): saved in `backend/data/generated/` and served at `/generated/{task_id}.png`
 - Generated images (production): uploaded to Supabase Storage (`aerovana-scenes` bucket) and served via public Supabase URLs
+- Curated backgrounds (production): metadata is read from `data/datasets/curated/background_metadata.json` and selected images are downloaded/cached on demand from `curated/` in Supabase Storage
 - CORS enabled by default for `http://localhost:3000` (Next.js frontend).
 
 ---

@@ -5,6 +5,8 @@ from pathlib import Path
 import random
 from typing import Any, Optional
 
+import httpx
+
 from app.core.config import get_settings
 from app.datasets.background_metadata import (
     BackgroundMetadata,
@@ -57,11 +59,50 @@ def _resolve_image_path(raw_path: str) -> Path:
     return get_settings().resolve_path(raw_path)
 
 
+def _storage_object_path(raw_path: str) -> str:
+    normalized = raw_path.replace("\\", "/")
+    marker = "data/datasets/curated/"
+    idx = normalized.lower().find(marker)
+    if idx != -1:
+        return "curated/" + normalized[idx + len(marker) :]
+    return f"curated/{normalized.lstrip('/')}"
+
+
+def _ensure_local_asset(raw_path: str) -> Path:
+    resolved = _resolve_image_path(raw_path)
+    if resolved.is_file():
+        return resolved
+    settings = get_settings()
+    if settings.storage_backend != "supabase":
+        return resolved
+
+    supabase_url = settings.resolved_supabase_url()
+    service_role_key = settings.resolved_supabase_service_role_key()
+    bucket = settings.supabase_storage_bucket.strip()
+    object_path = _storage_object_path(raw_path)
+    url = f"{supabase_url}/storage/v1/object/{bucket}/{object_path}"
+    headers = {
+        "Authorization": f"Bearer {service_role_key}",
+        "apikey": service_role_key,
+    }
+    response = httpx.get(url, headers=headers, timeout=60.0)
+    if response.status_code != 200:
+        raise RuntimeError(
+            f"Failed to download curated background '{object_path}' from Supabase Storage "
+            f"({response.status_code}): {response.text}"
+        )
+    resolved.parent.mkdir(parents=True, exist_ok=True)
+    resolved.write_bytes(response.content)
+    return resolved
+
+
 def _is_eligible(entry: BackgroundMetadata) -> bool:
     if not entry.image_exists:
         return False
     if entry.mask_metrics.validation_status != "valid":
         return False
+    if get_settings().storage_backend == "supabase":
+        return True
     return _resolve_image_path(entry.local_path).is_file()
 
 
@@ -88,7 +129,7 @@ def _matches_camera_hint(entry: BackgroundMetadata, perspective: str) -> bool:
 
 
 def _to_selected_background(entry: BackgroundMetadata) -> SelectedBackground:
-    resolved_path = str(_resolve_image_path(entry.local_path))
+    resolved_path = str(_ensure_local_asset(entry.local_path))
     return SelectedBackground(
         background_id=entry.background_id,
         source_dataset=entry.source_dataset,

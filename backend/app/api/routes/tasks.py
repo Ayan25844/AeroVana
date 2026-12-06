@@ -54,6 +54,10 @@ def generate_task(config: SceneConfig) -> VisualTask:
         raise HTTPException(status_code=504, detail=str(exc)) from exc
     except AgnesProviderError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (FileNotFoundError, RuntimeError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     return task
 
 
