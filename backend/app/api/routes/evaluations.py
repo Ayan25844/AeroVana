@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, status
 
 from app.repositories.evaluation_repository import EvaluationRepository
 from app.repositories.task_repository import TaskRepository
-from app.schemas.evaluation import EvaluationRequest, EvaluationResult
+from app.schemas.evaluation import EvaluationRequest, EvaluationResult, ManualEvaluationRequest
 from app.services.evaluation import EvaluationService
 
 
@@ -12,7 +12,7 @@ router = APIRouter(prefix="/evaluations", tags=["evaluations"])
 
 
 @router.post("/run", response_model=EvaluationResult, status_code=status.HTTP_201_CREATED)
-async def run_evaluation(request: EvaluationRequest) -> EvaluationResult:
+def run_evaluation(request: EvaluationRequest) -> EvaluationResult:
     task_repo = TaskRepository()
     task = task_repo.get(request.task_id)
     if task is None:
@@ -41,8 +41,32 @@ async def run_evaluation(request: EvaluationRequest) -> EvaluationResult:
     return result
 
 
+@router.post("/manual", response_model=EvaluationResult, status_code=status.HTTP_201_CREATED)
+def submit_manual_evaluation(request: ManualEvaluationRequest) -> EvaluationResult:
+    """Score and persist manually submitted responses from external models."""
+    task_repo = TaskRepository()
+    task = task_repo.get(request.task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail=f"Task '{request.task_id}' not found.")
+
+    service = EvaluationService()
+    try:
+        result = service.evaluate_manual_submission(
+            task=task,
+            model_id=request.model_id,
+            model_name=request.model_name,
+            responses=request.responses,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    eval_repo = EvaluationRepository()
+    eval_repo.save(result)
+    return result
+
+
 @router.get("/{evaluation_id}", response_model=EvaluationResult)
-async def get_evaluation(evaluation_id: str) -> EvaluationResult:
+def get_evaluation(evaluation_id: str) -> EvaluationResult:
     eval_repo = EvaluationRepository()
     result = eval_repo.get(evaluation_id)
     if result is None:

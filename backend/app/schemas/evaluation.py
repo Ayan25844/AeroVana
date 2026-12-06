@@ -36,6 +36,14 @@ class EvaluationRequest(BaseModel):
     question_ids: Optional[list[str]] = None
 
 
+class ManualEvaluationRequest(BaseModel):
+    task_id: str
+    model_id: str = Field(min_length=1)
+    model_name: str = Field(min_length=1)
+    provider_label: str = "manual_external"
+    responses: dict[str, str] = Field(min_length=1)
+
+
 class ModelAnswer(BaseModel):
     question_id: str
     model_id: str
@@ -159,3 +167,28 @@ class HealthResponse(BaseModel):
     image_provider: ImageProviderInfo
     vision_models: list[ModelProviderInfo]
     pipeline: list[PipelineStatusEntry]
+
+
+class DivisionComparisonRow(BaseModel):
+    model_id: str
+    model_name: str
+    normal_accuracy: Optional[float] = None
+    moderate_accuracy: Optional[float] = None
+    difficult_accuracy: Optional[float] = None
+    overall_accuracy: Optional[float] = None
+    detection_accuracy: Optional[float] = None
+    counting_accuracy: Optional[float] = None
+    localization_accuracy: Optional[float] = None
+    occlusion_accuracy: Optional[float] = None
+    performance_degradation: Optional[float] = None
+    sample_count: int = 0
+    rank: Optional[int] = None
+
+
+class DivisionComparisonReport(BaseModel):
+    generated_at: str
+    strongest_difficult_model_id: Optional[str] = None
+    strongest_difficult_model_name: Optional[str] = None
+    is_demo_data: bool = False
+    rows: list[DivisionComparisonRow] = Field(default_factory=list)
+    error_breakdown: list[ErrorCategoryCount] = Field(default_factory=list)

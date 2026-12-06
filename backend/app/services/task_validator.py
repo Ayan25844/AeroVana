@@ -103,6 +103,15 @@ class TaskValidator:
                     detail=f"{len(task.entities)} scene entities recorded.",
                 )
             )
+        elif task.source_background_id is not None and not task.ground_truth_verified:
+            checks.append(
+                ValidationCheck(
+                    id="scene_metadata",
+                    label="Scene metadata is structurally valid",
+                    status="warning",
+                    detail="Generated image is awaiting independent annotation verification; no synthetic entities assumed.",
+                )
+            )
         else:
             checks.append(
                 ValidationCheck(

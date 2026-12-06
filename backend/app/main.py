@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 
-from app.api.routes import analytics, evaluations, health, tasks
+from app.api.routes import analytics, backgrounds, evaluations, health, tasks
 from app.core.config import get_settings
 from app.core.database import close_pools, init_pool, verify_schema
 from app.core.migrations import apply_sqlite_migrations
@@ -69,6 +69,7 @@ def create_app() -> FastAPI:
     app.include_router(tasks.router, prefix=api_prefix)
     app.include_router(evaluations.router, prefix=api_prefix)
     app.include_router(analytics.router, prefix=api_prefix)
+    app.include_router(backgrounds.router, prefix=api_prefix)
 
     return app
 

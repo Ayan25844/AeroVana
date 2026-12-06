@@ -1,17 +1,21 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowRight, Loader2, Play } from 'lucide-react'
+import { ArrowRight, Loader2, Play, Send } from 'lucide-react'
 import { DemoBanner, DemoBadge, EmptyState, ErrorState, PageIntro, ProviderBadge } from '@/components/common/page-primitives'
 import { EvaluationRunPanel } from '@/components/evaluate/evaluation-run-panel'
 import { useEvaluationRun } from '@/components/evaluate/use-evaluation-run'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { api } from '@/lib/api/client'
 import { useBackendHealth, useModelProviders, useTaskSummaries, useVisualTask } from '@/lib/api/use-backend'
 import { CAPABILITY_LABELS } from '@/lib/labels'
 import { evaluationFormSchema, type EvaluationFormValues } from '@/lib/schemas'
@@ -25,10 +29,16 @@ const DEFAULT_VALUES: EvaluationFormValues = {
 }
 
 export function EvaluateView() {
+  const router = useRouter()
   const { source } = useBackendHealth()
   const { models, isLoading: modelsLoading } = useModelProviders()
   const { data: tasks, error: tasksError, isLoading: tasksLoading } = useTaskSummaries()
   const { run, start, reset } = useEvaluationRun()
+  const [manualModelId, setManualModelId] = useState('chatgpt-web')
+  const [manualModelName, setManualModelName] = useState('ChatGPT (Manual)')
+  const [manualResponses, setManualResponses] = useState<Record<string, string>>({})
+  const [manualSubmitting, setManualSubmitting] = useState(false)
+  const [manualError, setManualError] = useState<string | null>(null)
 
   const evaluableTasks = (tasks ?? []).filter((task) => task.status === 'completed' && task.question_count > 0)
 
@@ -269,6 +279,89 @@ export function EvaluateView() {
                 Open full comparison
                 <ArrowRight aria-hidden className="size-4" />
               </Button>
+          )}
+
+          {selectedTaskId && questions.length > 0 && source === 'live' && (
+            <Card className="mt-6 border-border bg-card">
+              <CardHeader>
+                <CardTitle className="text-base">Manual external model submission</CardTitle>
+                <CardDescription>
+                  Submit responses from external interfaces (e.g. ChatGPT or Gemini Web) to score deterministically against reference answers.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="manual-model-id" className="text-xs">Model ID</Label>
+                    <Input
+                      id="manual-model-id"
+                      value={manualModelId}
+                      onChange={(e) => setManualModelId(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="manual-model-name" className="text-xs">Display Name</Label>
+                    <Input
+                      id="manual-model-name"
+                      value={manualModelName}
+                      onChange={(e) => setManualModelName(e.target.value)}
+                    />
+                  </div>
+                </div>
+                {questions.map((q, idx) => (
+                  <div key={q.id} className="flex flex-col gap-1">
+                    <Label htmlFor={`manual-${q.id}`} className="text-xs text-muted-foreground">
+                      Q{String(idx + 1).padStart(2, '0')}: {q.question}
+                    </Label>
+                    <Input
+                      id={`manual-${q.id}`}
+                      placeholder="Enter model response…"
+                      value={manualResponses[q.id] ?? ''}
+                      onChange={(e) =>
+                        setManualResponses((prev) => ({ ...prev, [q.id]: e.target.value }))
+                      }
+                    />
+                  </div>
+                ))}
+                {manualError && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {manualError}
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={manualSubmitting}
+                  onClick={async () => {
+                    const filtered = Object.fromEntries(
+                      Object.entries(manualResponses).filter(([, v]) => v.trim() !== ''),
+                    )
+                    if (Object.keys(filtered).length === 0) {
+                      setManualError('Enter at least one question response.')
+                      return
+                    }
+                    setManualError(null)
+                    setManualSubmitting(true)
+                    try {
+                      const res = await api.submitManualEvaluation({
+                        task_id: selectedTaskId,
+                        model_id: manualModelId.trim() || 'manual-external',
+                        model_name: manualModelName.trim() || 'Manual External Model',
+                        responses: filtered,
+                      })
+                      router.push(`/evaluations/${encodeURIComponent(res.id)}`)
+                    } catch (err) {
+                      setManualError(err instanceof Error ? err.message : 'Manual submission failed.')
+                    } finally {
+                      setManualSubmitting(false)
+                    }
+                  }}
+                >
+                  {manualSubmitting ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Send aria-hidden className="size-4" />}
+                  {manualSubmitting ? 'Scoring…' : 'Submit & Score Manual Responses'}
+                </Button>
+              </CardContent>
+            </Card>
           )}
         </div>
       </form>

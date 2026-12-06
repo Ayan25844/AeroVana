@@ -5,6 +5,7 @@ import random
 from typing import Optional
 
 from app.core.config import get_settings
+from app.datasets.background_selector import BackgroundSelector
 from app.renderers.base import PlannedObject, PlannedScene
 from app.schemas.scene import SceneConfig
 
@@ -48,15 +49,41 @@ def _clamp_box(x: int, y: int, w: int, h: int, img_w: int, img_h: int) -> tuple[
 class ScenePlanner:
     """Deterministically converts a SceneConfig into a spatially consistent PlannedScene."""
 
-    def __init__(self, width: Optional[int] = None, height: Optional[int] = None):
+    def __init__(
+        self,
+        width: Optional[int] = None,
+        height: Optional[int] = None,
+        background_selector: Optional[BackgroundSelector] = None,
+    ):
         settings = get_settings()
         self.width = width or settings.image_width
         self.height = height or settings.image_height
+        self.background_selector = background_selector
 
     def plan(self, config: SceneConfig) -> PlannedScene:
         seed = config.seed if config.seed is not None else random.randint(1, 999_999_999)
         rng = random.Random(seed)
         resolved_config = config.model_copy(update={"seed": seed})
+
+        if config.use_real_background or config.background_id is not None:
+            selector = self.background_selector or BackgroundSelector()
+            selected = selector.select(resolved_config, rng)
+            description = (
+                f"Selected real flood background '{selected.background_id}' "
+                f"({selected.source_dataset}, {selected.width}x{selected.height}, "
+                f"selection-only; no synthetic objects placed)."
+            )
+            return PlannedScene(
+                seed=seed,
+                width=selected.width,
+                height=selected.height,
+                config=resolved_config,
+                water_coverage=selected.flood_pixel_ratio or 0.0,
+                water_polygons=[],
+                objects=[],
+                description=description,
+                selected_background=selected,
+            )
 
         # Water coverage
         if config.water_coverage is not None:

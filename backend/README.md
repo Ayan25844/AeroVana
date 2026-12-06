@@ -1,15 +1,15 @@
-# AeroVana — Synthetic Visual Task & Evaluation Engine (MVP)
+# AeroVana — Synthetic Visual Task & Evaluation Engine
 
 AeroVana is an on-demand synthetic visual task generation and multimodal benchmarking platform focused on **aerial and drone-view flood-rescue scenes**.
 
 Each request generates **one** complete visual task:
-1. **Scene Configuration** (`SceneConfig` via Pydantic v2)
-2. **Deterministic Scene Planning & Procedural Rendering** (Pillow-based aerial flood renderer, no text labels inside images)
-3. **Independent Ground-Truth Scene Graph** (pixel + normalized `[0, 1]` bounding boxes, visibility, occlusion, spatial relationships)
+1. **Scene Configuration & NLP Parsing** (`SceneConfig` via Pydantic v2, plus optional natural-language parsing via `GeminiNLPSceneParser`)
+2. **Scene Planning & Multi-Mode Rendering** (deterministic Pillow procedural renderer, curated real flood-background compositing with three-division difficulty transforms, or optional Agnes Image 2.5 Flash / Cloudflare FLUX.2 image providers — no text labels inside images)
+3. **Independent Ground-Truth Scene Graph** (pixel + normalized `[0, 1]` bounding boxes, visibility, occlusion, spatial relationships, plus human annotation verification)
 4. **Evidence-Backed Visual Question Generation** (object counting, spatial reasoning, occlusion/visibility, obstacle identification, cross-object reasoning)
 5. **Deterministic Reference-Answer Generation** (computed directly from ground-truth entities, never via an LLM)
-6. **Automated 10-Point Task Validation** (+ human visual review status support)
-7. **Multimodal Model Evaluation & Analytics** (SQLite in development, PostgreSQL in production, deterministic scoring, mock adapters + optional Gemini vision adapter)
+6. **Automated 10-Point Task Validation** (+ human visual review and annotation verification status support)
+7. **Multimodal Model Evaluation & Three-Division Analytics** (SQLite in development, PostgreSQL in production, deterministic scoring, mock adapters, optional Gemini vision adapter, manual external-model submission, and CSV/PDF division reports)
 
 ---
 
@@ -68,6 +68,20 @@ AeroVana selects its database and image storage backend explicitly via `AEROVANA
 
 ---
 
+## Curated Flood Datasets & Image Providers
+
+AeroVana supports real aerial flood-background datasets (`AEROVANA_DATASETS_DIR`, default `data/datasets`) and optional generative image providers:
+
+- **Dataset preparation scripts** (in `backend/scripts/`):
+  - `download_flood_datasets.py` — downloads and extracts flood imagery datasets into `data/datasets/`
+  - `classify_backgrounds.py` — classifies and builds `data/datasets/curated/background_metadata.json`
+- **Optional external providers** (configured in `backend/.env`):
+  - `GEMINI_API_KEY` & `AEROVANA_GEMINI_MODEL` (default `gemini-3.5-flash-lite`) — enables `GeminiVisionProvider` evaluation and `GeminiNLPSceneParser` (`/api/v1/tasks/parse-nlp`)
+  - `AGNES_API_KEY`, `AGNES_IMAGE_MODEL` (default `agnes-image-2.5-flash`), `AGNES_TIMEOUT_SECONDS` — enables `AgnesImageProvider` image-to-image scene editing
+  - `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_FLUX_MODEL` (default `@cf/black-forest-labs/flux-2-klein-4b`), `CLOUDFLARE_TIMEOUT_SECONDS` — enables `CloudflareFluxProvider` asset/scene generation
+
+---
+
 ## Running the FastAPI Backend
 
 ```powershell
@@ -99,11 +113,36 @@ cd backend
 | Method | Endpoint | Description |
 | --- | --- | --- |
 | `GET` | `/api/v1/health` | Backend health, image renderer status, and vision model provider availability |
+| `POST` | `/api/v1/tasks/parse-nlp` | Parse a natural-language flood-rescue description into a structured `NLPSceneSpecification` |
 | `POST` | `/api/v1/tasks/generate` | Generate one synthetic flood-rescue scene, ground truth, questions, reference answers, and validation report |
 | `GET` | `/api/v1/tasks` | List generated tasks (supports `limit`, `offset`, `environment`, `capability`, `validation_status`) |
 | `GET` | `/api/v1/tasks/{task_id}` | Retrieve full task details, entities, questions, and validation report |
 | `POST` | `/api/v1/tasks/{task_id}/validate` | Re-run the 10-point automated validation checks |
+| `POST` | `/api/v1/tasks/{task_id}/annotations` | Record independently verified entity annotations and regenerate questions |
 | `POST` | `/api/v1/tasks/{task_id}/human-review` | Record human visual review status (`unreviewed`, `approved`, `flagged`) and notes |
+| `GET` | `/api/v1/backgrounds` | List eligible curated flood backgrounds from `background_metadata.json` |
+| `GET` | `/api/v1/backgrounds/{background_id}/image` | Serve a curated background image for UI preview |
 | `POST` | `/api/v1/evaluations/run` | Evaluate a task against one or more model IDs (sends only image + question to the model) |
+| `POST` | `/api/v1/evaluations/manual` | Score and persist manually submitted responses from external models |
 | `GET` | `/api/v1/evaluations/{evaluation_id}` | Retrieve evaluation responses, scores, and capability breakdown |
 | `GET` | `/api/v1/analytics/summary` | Real aggregated metrics from the database (tasks, validation, accuracy by model/capability/error) |
+| `GET` | `/api/v1/analytics/divisions` | Model performance comparison across Normal, Moderate, and Difficult benchmark divisions |
+| `GET` | `/api/v1/analytics/report.csv` | Download the three-division benchmark report as CSV |
+| `GET` | `/api/v1/analytics/report.pdf` | Download the three-division benchmark report as PDF |
+
+---
+
+## Implementation Status & Providers
+
+- **Implemented locally (no external API required):**
+  - Deterministic `ScenePlanner`, `ProceduralFloodRenderer` (Pillow), `CompositingRenderer`, and three-division `difficulty_transforms`
+  - Curated flood background catalog (`app/datasets/`)
+  - `GroundTruthEngine`, `QuestionGenerator`, `ReferenceAnswerEngine`, `TaskValidator`
+  - Environment-specific persistence: SQLite + local PNGs in `development`; PostgreSQL (`DATABASE_URL`, migrations in `migrations/`) and Supabase Storage (`aerovana-scenes` bucket) in `production`
+  - Deterministic scoring engine, manual evaluation scoring, and real-data analytics + CSV/PDF reporting (`app/services/reporting.py`)
+- **Mocked for repeatable testing:**
+  - `mock-vision-v1` and `mock-vision-noisy` (`MockVisionProvider`) — deterministic local test adapters that inspect image bytes/questions without reading ground-truth metadata. They do not represent real VLM capabilities.
+- **Requires external credentials:**
+  - `GeminiVisionProvider` & `GeminiNLPSceneParser` — require `GEMINI_API_KEY` (default model `gemini-3.5-flash-lite` via `AEROVANA_GEMINI_MODEL`). When unconfigured, the backend reports `unconfigured` / `provider_unavailable` instead of fabricating responses.
+  - `AgnesImageProvider` — requires `AGNES_API_KEY` (default `agnes-image-2.5-flash`).
+  - `CloudflareFluxProvider` — requires `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (default `@cf/black-forest-labs/flux-2-klein-4b`).

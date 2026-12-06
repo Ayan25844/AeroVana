@@ -18,6 +18,8 @@ yarn-error.log*
 
 # env files
 .env*
+!.env.example
+!backend/.env.example
 
 # vercel
 .vercel
@@ -27,13 +29,14 @@ yarn-error.log*
 next-env.d.ts
 
 # python / backend
-.venv/
+.venv*/
 __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
 backend/data/database/
 backend/data/generated/
+backend/data/datasets/
 backend/data/*.sqlite3
 backend/data/*.sqlite3-wal
 backend/data/*.sqlite3-shm

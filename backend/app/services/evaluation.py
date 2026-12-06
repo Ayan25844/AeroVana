@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from datetime import datetime, timezone
@@ -74,6 +75,40 @@ def _normalize_int(text: str) -> Optional[int]:
     return None
 
 
+def _parse_bbox(text: str) -> Optional[tuple[float, float, float, float]]:
+    """Parse normalized bbox from JSON object or [x, y, w, h] array."""
+    stripped = text.strip()
+    try:
+        obj = json.loads(stripped)
+        if isinstance(obj, dict) and all(k in obj for k in ("x", "y", "width", "height")):
+            return float(obj["x"]), float(obj["y"]), float(obj["width"]), float(obj["height"])
+        if isinstance(obj, list) and len(obj) == 4:
+            return float(obj[0]), float(obj[1]), float(obj[2]), float(obj[3])
+    except (ValueError, TypeError):
+        pass
+    nums = re.findall(r"-?\d+(?:\.\d+)?", stripped)
+    if len(nums) == 4:
+        return float(nums[0]), float(nums[1]), float(nums[2]), float(nums[3])
+    return None
+
+
+def compute_bbox_iou(
+    box_a: tuple[float, float, float, float],
+    box_b: tuple[float, float, float, float],
+) -> float:
+    ax, ay, aw, ah = box_a
+    bx, by, bw, bh = box_b
+    if aw <= 0 or ah <= 0 or bw <= 0 or bh <= 0:
+        return 0.0
+    ix0 = max(ax, bx)
+    iy0 = max(ay, by)
+    ix1 = min(ax + aw, bx + bw)
+    iy1 = min(ay + ah, by + bh)
+    inter = max(0.0, ix1 - ix0) * max(0.0, iy1 - iy0)
+    union = aw * ah + bw * bh - inter
+    return round(inter / union, 4) if union > 0 else 0.0
+
+
 def score_response(
     question: VisualQuestion,
     raw_response: Optional[str],
@@ -82,11 +117,17 @@ def score_response(
 
     Returns: (score, is_correct, evaluation_status, error_category)
     """
+    if not question.is_scorable:
+        return None, None, "manual_review", None
+
     if raw_response is None or not raw_response.strip():
         return 0.0, False, "scored", "no_answer"
 
     ref = question.reference_answer.strip().lower()
     resp = raw_response.strip().lower()
+
+    if resp in ("uncertain", "unknown", "cannot determine", "unsure"):
+        return None, None, "manual_review", None
 
     if question.answer_type == "count":
         expected_int = _normalize_int(ref)
@@ -112,6 +153,15 @@ def score_response(
         return 0.0, False, "scored", err_cat
 
     if question.answer_type == "spatial_relation":
+        ref_box = _parse_bbox(ref)
+        if ref_box is not None:
+            resp_box = _parse_bbox(resp)
+            if resp_box is None:
+                return None, None, "manual_review", "format_error"
+            iou = compute_bbox_iou(ref_box, resp_box)
+            correct = iou >= 0.5
+            return (1.0 if correct else 0.0), correct, "scored", (None if correct else "spatial_misjudgment")
+
         # Canonicalize common spatial phrases ("to the left" -> "left")
         tokens = re.findall(r"\b(left|right|above|below|north|south|east|west)\b", resp)
         if len(tokens) == 1:
@@ -144,6 +194,10 @@ class EvaluationService:
         model_ids: list[str],
         question_ids: Optional[list[str]] = None,
     ) -> EvaluationResult:
+        if task.source_background_id is not None and not task.ground_truth_verified:
+            raise ValueError(
+                "Task annotations are unverified. Verify generated-image annotations before scoring."
+            )
         selected_questions = (
             [q for q in task.questions if q.id in set(question_ids)]
             if question_ids
@@ -295,6 +349,9 @@ class EvaluationService:
             validation_status=task.validation.status if task.validation else "pending",
             question_count=len(task.questions),
             thumbnail_url=task.image.url if task.image else None,
+            division=task.division,
+            source_background_id=task.source_background_id,
+            ground_truth_verified=task.ground_truth_verified,
         )
 
         return EvaluationResult(
@@ -305,4 +362,87 @@ class EvaluationService:
             questions=selected_questions,
             models=model_runs,
             answers=all_answers,
+        )
+
+    def evaluate_manual_submission(
+        self,
+        task: VisualTask,
+        model_id: str,
+        model_name: str,
+        responses: dict[str, str],
+    ) -> EvaluationResult:
+        """Score manually submitted responses from external models (e.g. ChatGPT, Gemini UI)."""
+        if task.source_background_id is not None and not task.ground_truth_verified:
+            raise ValueError(
+                "Task annotations are unverified. Verify generated-image annotations before scoring."
+            )
+        selected_questions = [q for q in task.questions if q.id in responses]
+        if not selected_questions:
+            raise ValueError("No matching question IDs provided in manual submission.")
+
+        answers: list[ModelAnswer] = []
+        scored_values: list[float] = []
+        cap_scores: dict[str, list[float]] = {}
+
+        for question in selected_questions:
+            raw_resp = responses.get(question.id)
+            score, is_correct, eval_status, err_cat = score_response(question, raw_resp)
+            if score is not None:
+                scored_values.append(score)
+                cap_scores.setdefault(question.capability, []).append(score)
+
+            answers.append(
+                ModelAnswer(
+                    question_id=question.id,
+                    model_id=model_id,
+                    response=raw_resp,
+                    reference_answer=question.reference_answer,
+                    score=score,
+                    is_correct=is_correct,
+                    scoring_method=question.scoring_method,
+                    evaluation_status=eval_status,
+                    execution_ms=0,
+                    error=None,
+                    error_category=err_cat,
+                )
+            )
+
+        accuracy = round(sum(scored_values) / len(scored_values), 4) if scored_values else None
+        acc_by_cap = {
+            cap: round(sum(vals) / len(vals), 4)
+            for cap, vals in cap_scores.items()
+            if vals
+        }
+        run_result = ModelRunResult(
+            model_id=model_id,
+            model_name=model_name,
+            status="completed",
+            accuracy=accuracy,
+            execution_ms=0,
+            error=None,
+            accuracy_by_capability=acc_by_cap,
+        )
+        task_summary = TaskSummary(
+            id=task.id,
+            status=task.status,
+            created_at=task.created_at,
+            environment=task.config.environment,
+            flood_severity=task.config.flood_severity,
+            capability=task.config.capability,
+            difficulty=task.config.difficulty,
+            validation_status=task.validation.status if task.validation else "pending",
+            question_count=len(task.questions),
+            thumbnail_url=task.image.url if task.image else None,
+            division=task.division,
+            source_background_id=task.source_background_id,
+            ground_truth_verified=task.ground_truth_verified,
+        )
+        return EvaluationResult(
+            id=f"eval_{uuid.uuid4().hex[:12]}",
+            status="completed",
+            created_at=datetime.now(timezone.utc).isoformat(),
+            task=task_summary,
+            questions=selected_questions,
+            models=[run_result],
+            answers=answers,
         )
