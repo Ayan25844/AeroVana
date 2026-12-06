@@ -89,6 +89,16 @@ class EvaluationRepository:
             )
         return [_deserialize_evaluation(r["payload_json"]) for r in rows]
 
+    def list_for_task(self, task_id: str) -> list[EvaluationResult]:
+        with get_connection(self.database_url, sqlite_path=self.sqlite_path) as conn:
+            sql = (
+                "SELECT payload_json FROM evaluations WHERE task_id = %s ORDER BY created_at DESC"
+                if conn.dialect == "postgres"
+                else "SELECT payload_json FROM evaluations WHERE task_id = ? ORDER BY created_at DESC"
+            )
+            rows = conn.fetchall(sql, (task_id,))
+        return [_deserialize_evaluation(r["payload_json"]) for r in rows]
+
     def list_summaries(self, limit: int = 20) -> list[EvaluationSummary]:
         with get_connection(self.database_url, sqlite_path=self.sqlite_path) as conn:
             ph = "%s" if conn.dialect == "postgres" else "?"

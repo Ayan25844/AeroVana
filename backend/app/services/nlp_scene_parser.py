@@ -41,7 +41,7 @@ class GeminiNLPSceneParser:
         api_key: Optional[str] = None,
     ):
         settings = get_settings()
-        self.model_id = model_id or settings.aerovana_gemini_model
+        self.model_id = model_id or settings.aerovana_gemini_nlp_model
         self._api_key = api_key if api_key is not None else settings.gemini_api_key
 
     def parse(

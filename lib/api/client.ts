@@ -9,6 +9,8 @@ import type {
   HealthResponse,
   ManualEvaluationRequest,
   NLPSceneSpecification,
+  ProposeAnnotationsRequest,
+  SaveDraftAnnotationsRequest,
   SceneConfig,
   TaskSummary,
   VerifyTaskAnnotationsRequest,
@@ -32,7 +34,7 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'PUT'
   body?: unknown
   timeoutMs?: number
 }
@@ -105,6 +107,20 @@ export const api = {
       timeoutMs: 30_000,
     }),
 
+  proposeTaskAnnotations: (taskId: string, body: ProposeAnnotationsRequest = {}) =>
+    request<VisualTask>(`/tasks/${encodeURIComponent(taskId)}/annotations/propose`, {
+      method: 'POST',
+      body,
+      timeoutMs: SUBMISSION_TIMEOUT_MS,
+    }),
+
+  saveDraftAnnotations: (taskId: string, body: SaveDraftAnnotationsRequest) =>
+    request<VisualTask>(`/tasks/${encodeURIComponent(taskId)}/annotations/draft`, {
+      method: 'PUT',
+      body,
+      timeoutMs: SUBMISSION_TIMEOUT_MS,
+    }),
+
   verifyTaskAnnotations: (taskId: string, body: VerifyTaskAnnotationsRequest) =>
     request<VisualTask>(`/tasks/${encodeURIComponent(taskId)}/annotations`, {
       method: 'POST',
@@ -118,6 +134,9 @@ export const api = {
   listTasks: () => request<TaskSummary[]>('/tasks'),
 
   getTask: (taskId: string) => request<VisualTask>(`/tasks/${encodeURIComponent(taskId)}`),
+
+  listTaskEvaluations: (taskId: string) =>
+    request<EvaluationResult[]>(`/tasks/${encodeURIComponent(taskId)}/evaluations`),
 
   validateTask: (taskId: string) =>
     request<VisualTask>(`/tasks/${encodeURIComponent(taskId)}/validate`, {

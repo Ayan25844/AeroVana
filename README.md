@@ -12,7 +12,7 @@ Synthetic Visual Task & Evaluation Engine for aerial and drone-view flood-rescue
 - **Scene & Benchmark Pipeline**:
   - Procedural Pillow renderer, curated flood-background compositing (`backend/app/datasets/`), and optional Agnes Image 2.5 Flash / Cloudflare FLUX.2 image providers
   - Three-division benchmarking (`normal`, `moderate`, `difficult`) with deterministic difficulty transforms
-  - Optional Gemini NLP scene parsing (`/api/v1/tasks/parse-nlp`), human annotation verification, manual external-model evaluation, and CSV/PDF division reports
+  - Optional Gemini NLP scene parsing (`/api/v1/tasks/parse-nlp`), AI annotation proposals + human draft/verification workflow, task-scoped analytics (`/tasks/[id]/analytics`), manual external-model evaluation, and CSV/PDF division reports
 
 ## Quick Start (Local Development)
 
@@ -20,7 +20,7 @@ Synthetic Visual Task & Evaluation Engine for aerial and drone-view flood-rescue
 
 See [backend/README.md](backend/README.md) for full setup details.
 
-1. Copy `backend/.env.example` to `backend/.env` (`AEROVANA_ENV=development` is the default; optional AI provider keys like `GEMINI_API_KEY`, `AGNES_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` can also be configured):
+1. Copy `backend/.env.example` to `backend/.env` (`AEROVANA_ENV=development` is the default; optional AI provider keys like `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `AGNES_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` can also be configured):
    ```powershell
    cd backend
    copy .env.example .env
@@ -47,4 +47,4 @@ See [backend/README.md](backend/README.md) for full setup details.
 ## Production Deployment
 
 - **Frontend (Vercel)**: Set `NEXT_PUBLIC_API_BASE_URL` to your Railway backend URL (e.g. `https://<your-railway-service>.up.railway.app/api/v1`). Never expose `DATABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY` to `NEXT_PUBLIC_*` variables.
-- **Backend (Railway)**: Set `AEROVANA_ENV=production`, `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`, `AEROVANA_CORS_ORIGINS` (your Vercel URL), plus `AGNES_API_KEY` (curated scene editing) and `GEMINI_API_KEY` (NLP scene parsing & Gemini vision evaluation). Sync curated backgrounds to Supabase Storage with `python backend/scripts/upload_curated_to_supabase.py` and run PostgreSQL migrations with `python -m app.core.migrations`.
+- **Backend (Railway)**: Set `AEROVANA_ENV=production`, `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`, `AEROVANA_CORS_ORIGINS` (your Vercel URL), plus `AGNES_API_KEY` (curated scene editing & AI annotation proposals), `GEMINI_API_KEY` (NLP scene parsing & Gemini vision evaluation), and optionally `OPENROUTER_API_KEY` / `GROQ_API_KEY` (`AEROVANA_FREE_ONLY_EVALUATION=true` by default). Sync curated backgrounds to Supabase Storage with `python backend/scripts/upload_curated_to_supabase.py` and run PostgreSQL migrations with `python -m app.core.migrations`.

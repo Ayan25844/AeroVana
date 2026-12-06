@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Download, Minus, Plus, RotateCcw } from 'lucide-react'
 import { EmptyState } from '@/components/common/page-primitives'
 import { SceneImage } from '@/components/common/scene-image'
@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { formatBoundingBox } from '@/lib/format'
+import { computeNonOverlappingLabelPositions } from '@/lib/label-layout'
 import type { VisualTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -26,6 +27,19 @@ export function SceneViewer({ task, selectedEntityId, onSelectEntity }: SceneVie
   const [showLabels, setShowLabels] = useState(true)
   const image = task.image
   const zoom = ZOOM_STEPS[zoomIndex]
+  const labelOffsets = useMemo(() => {
+    if (!image) return {}
+    return computeNonOverlappingLabelPositions(
+      task.entities.map((entity) => ({
+        id: entity.id,
+        label: `${entity.id} · ${entity.object_class.replace(/_/g, ' ')}`,
+        bounding_box: entity.bounding_box,
+      })),
+      image.width,
+      image.height,
+      { charWidth: 6.5, minWidth: 80, heightRatio: 0.026 },
+    )
+  }, [image, task.entities])
 
   return (
     <Card className="border-border bg-card">
@@ -115,34 +129,43 @@ export function SceneViewer({ task, selectedEntityId, onSelectEntity }: SceneVie
                     task.entities.map((entity) => {
                       const box = entity.bounding_box
                       const selected = entity.id === selectedEntityId
+                      const labelPos = labelOffsets[entity.id]
                       return (
-                        <button
-                          type="button"
-                          key={entity.id}
-                          onClick={() => onSelectEntity(selected ? null : entity.id)}
-                          aria-label={`${entity.id} ${entity.object_class}`}
-                          aria-pressed={selected}
-                          className={cn(
-                            'absolute border outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                            selected ? 'border-2 border-warning bg-warning/15' : 'border-primary/80 bg-primary/5 hover:bg-primary/15',
-                          )}
-                          style={{
-                            left: `${(box.x / image.width) * 100}%`,
-                            top: `${(box.y / image.height) * 100}%`,
-                            width: `${(box.width / image.width) * 100}%`,
-                            height: `${(box.height / image.height) * 100}%`,
-                          }}
-                          title={formatBoundingBox(box)}
-                        >
-                          {showLabels && (
-                            <span
-                              aria-hidden
-                              className="absolute top-0 left-0 max-w-full -translate-y-full truncate rounded-sm bg-background/90 px-1 font-mono text-[10px] whitespace-nowrap text-foreground"
+                        <div key={entity.id}>
+                          <button
+                            type="button"
+                            onClick={() => onSelectEntity(selected ? null : entity.id)}
+                            aria-label={`${entity.id} ${entity.object_class}`}
+                            aria-pressed={selected}
+                            className={cn(
+                              'absolute border outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                              selected ? 'z-20 border-2 border-warning bg-warning/15' : 'z-10 border-primary/80 bg-primary/5 hover:bg-primary/15',
+                            )}
+                            style={{
+                              left: `${(box.x / image.width) * 100}%`,
+                              top: `${(box.y / image.height) * 100}%`,
+                              width: `${(box.width / image.width) * 100}%`,
+                              height: `${(box.height / image.height) * 100}%`,
+                            }}
+                            title={formatBoundingBox(box)}
+                          />
+                          {showLabels && labelPos && (
+                            <button
+                              type="button"
+                              onClick={() => onSelectEntity(selected ? null : entity.id)}
+                              style={{
+                                left: `${labelPos.leftPct}%`,
+                                top: `${labelPos.topPct}%`,
+                              }}
+                              className={cn(
+                                'absolute z-30 max-w-full truncate rounded-sm px-1 font-mono text-[10px] whitespace-nowrap',
+                                selected ? 'bg-warning text-black font-semibold' : 'bg-background/90 text-foreground',
+                              )}
                             >
                               {entity.id} · {entity.object_class.replace(/_/g, ' ')}
-                            </span>
+                            </button>
                           )}
-                        </button>
+                        </div>
                       )
                     })}
                 </SceneImage>

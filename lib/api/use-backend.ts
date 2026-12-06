@@ -42,6 +42,8 @@ function fetchLive(resource: Resource): Promise<unknown> {
       return api.listTasks()
     case 'task':
       return api.getTask(resource.id)
+    case 'task_evaluations':
+      return api.listTaskEvaluations(resource.id)
     case 'evaluation':
       return api.getEvaluation(resource.id)
     case 'analytics':
@@ -125,6 +127,16 @@ export function useVisualTask(
   options?: ResourceOptions<VisualTask>,
 ): BackendResult<VisualTask> {
   return useResource<VisualTask>(id ? { kind: 'task', id } : null, options)
+}
+
+export function useTaskEvaluations(
+  taskId: string | null,
+  options?: ResourceOptions<EvaluationResult[]>,
+): BackendResult<EvaluationResult[]> {
+  return useResource<EvaluationResult[]>(
+    taskId ? { kind: 'task_evaluations', id: taskId } : null,
+    options,
+  )
 }
 
 export interface ModelProvidersResult {

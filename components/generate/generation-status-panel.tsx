@@ -39,8 +39,15 @@ export function GenerationStatusPanel({ generation, onReset }: GenerationStatusP
         ) : (
           <ol className="flex flex-col gap-1">
             {GENERATION_STAGES.map((stage, index) => {
-              const done = generation.phase === 'completed' || index < generation.stageIndex
-              const active = generation.phase === 'running' && index === generation.stageIndex
+              const awaitingAnnotation =
+                generation.phase === 'completed' &&
+                generation.task?.lifecycle_stage === 'annotation_pending'
+              const done =
+                generation.phase === 'completed' &&
+                (!awaitingAnnotation || index <= 1)
+              const active =
+                (generation.phase === 'running' && index === generation.stageIndex) ||
+                (awaitingAnnotation && index === 2)
               const failed = generation.phase === 'failed' && index === generation.stageIndex
               return (
                 <li key={stage} className="flex items-center gap-3 rounded-md px-2 py-2">
@@ -108,12 +115,19 @@ function GeneratedResult({ task, onReset }: { task: VisualTask; onReset: () => v
         </div>
         <p className="text-sm text-muted-foreground">
           {ENVIRONMENT_LABELS[task.config.environment]} · {FLOOD_SEVERITY_LABELS[task.config.flood_severity]} flood ·{' '}
-          {task.questions.length} questions
+          {task.lifecycle_stage === 'annotation_pending'
+            ? 'Awaiting annotation review'
+            : `${task.questions.length} questions`}
         </p>
+        {task.lifecycle_stage === 'annotation_pending' && (
+          <p className="rounded-md border border-warning/30 bg-warning/5 p-2.5 text-xs text-muted-foreground">
+            Image generated. Open the task to review AI-proposed bounding boxes, approve ground truth, and generate benchmark questions.
+          </p>
+        )}
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button className="flex-1" render={<Link href={`/tasks/${encodeURIComponent(task.id)}`} />}>
-            Open complete task
+            {task.lifecycle_stage === 'annotation_pending' ? 'Review & Annotate Task' : 'Open complete task'}
             <ArrowRight aria-hidden className="size-4" />
           </Button>
         <Button type="button" variant="outline" onClick={onReset}>

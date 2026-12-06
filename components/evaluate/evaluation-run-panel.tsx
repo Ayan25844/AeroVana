@@ -1,4 +1,5 @@
-import { CircleAlert, CircleCheck, Circle, Loader2 } from 'lucide-react'
+import Link from 'next/link'
+import { BarChart3, CircleAlert, CircleCheck, Circle, Loader2 } from 'lucide-react'
 import { DemoBadge, EmptyState, RunStatusBadge } from '@/components/common/page-primitives'
 import type { EvaluationRunState } from '@/components/evaluate/use-evaluation-run'
 import { Button } from '@/components/ui/button'
@@ -87,14 +88,40 @@ export function EvaluationRunPanel({ run, onReset, modelNames }: EvaluationRunPa
                     <TableRow key={model.model_id} className="border-border">
                       <TableCell className="text-sm">
                         <div className="flex flex-col">
-                          <span>{model.model_name}</span>
+                          <span>
+                            {model.model_name}
+                            {model.is_mock && (
+                              <span className="ml-1.5 font-mono text-[10px] text-warning">(Simulated)</span>
+                            )}
+                            {model.is_exploratory_router && (
+                              <span className="ml-1.5 font-mono text-[10px] text-primary">(Exploratory router)</span>
+                            )}
+                            {model.rate_limited && (
+                              <span className="ml-1.5 font-mono text-[10px] text-warning">(Rate limited)</span>
+                            )}
+                          </span>
+                          {(model.actual_model_id || model.total_tokens) && (
+                            <span className="font-mono text-[11px] text-muted-foreground">
+                              {model.actual_model_id ?? model.model_id}
+                              {model.total_tokens ? ` · ${model.total_tokens} tokens` : ''}
+                            </span>
+                          )}
                           {model.error && (
                             <span className="text-xs text-destructive">{model.error}</span>
                           )}
                         </div>
                       </TableCell>
                       <TableCell className="text-right font-mono text-sm tabular-nums">
-                        {formatPercent(model.accuracy)}
+                        <div className="flex flex-col items-end">
+                          <span>{formatPercent(model.accuracy)}</span>
+                          {(model.total_questions ?? 0) > 0 && (
+                            <span className="text-[11px] text-muted-foreground">
+                              {model.correct_count ?? 0}/{model.scored_questions ?? 0} scored · {model.scored_questions ?? 0}/{model.total_questions} cov
+                              {(model.format_error_count ?? 0) > 0 ? ` · ${model.format_error_count} fmt err` : ''}
+                              {(model.provider_error_count ?? 0) > 0 ? ` · ${model.provider_error_count} api err` : ''}
+                            </span>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="text-right font-mono text-xs tabular-nums">
                         {formatMilliseconds(model.execution_ms)}
@@ -105,9 +132,30 @@ export function EvaluationRunPanel({ run, onReset, modelNames }: EvaluationRunPa
               </Table>
             </div>
             <ErrorSummary result={run.result} />
-            <Button type="button" variant="outline" size="sm" className="w-fit" onClick={onReset}>
-              New evaluation
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                render={
+                  <Link
+                    href={`/tasks/${encodeURIComponent(run.result.task.id)}/analytics?evaluationId=${encodeURIComponent(run.result.id)}`}
+                  />
+                }
+              >
+                <BarChart3 aria-hidden className="size-4" />
+                Open task analytics
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                render={<Link href={`/evaluations/${encodeURIComponent(run.result.id)}`} />}
+              >
+                Full comparison
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={onReset}>
+                New evaluation
+              </Button>
+            </div>
           </>
         )}
       </CardContent>

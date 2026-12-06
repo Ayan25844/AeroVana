@@ -24,7 +24,9 @@ class MockVisionProvider:
     def status(self) -> tuple[ProviderStatus, Optional[str]]:
         return "available", "Deterministic local mock adapter ready (for testing only; not a real VLM)."
 
-    def answer_question(self, image_path: Path, question: str) -> VisionPrediction:
+    def answer_question(
+        self, image_path: Path, question: str, answer_type: Optional[str] = None
+    ) -> VisionPrediction:
         t0 = time.perf_counter()
         if not image_path.exists():
             return VisionPrediction(

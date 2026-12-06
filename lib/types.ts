@@ -47,8 +47,26 @@ export const ERROR_CATEGORIES = [
   'no_answer',
   'provider_error',
 ] as const
-export const RUN_STATUSES = ['queued', 'running', 'completed', 'failed'] as const
-export const PROVIDER_STATUSES = ['available', 'unconfigured', 'unavailable'] as const
+export const RUN_STATUSES = ['queued', 'running', 'completed', 'partial', 'failed'] as const
+export const PROVIDER_STATUSES = [
+  'integration_implemented',
+  'api_key_missing',
+  'api_key_configured_unverified',
+  'credentials_verified',
+  'image_inference_verified',
+  'temporarily_unavailable',
+  'unsupported_image_input',
+  'invalid_configuration',
+  'rate_limited',
+  'available',
+] as const
+export type ModelTier = 'frontier' | 'mid_tier' | 'lightweight'
+export type FreeTierStatus =
+  | 'zero_cost_model'
+  | 'free_tier_account_access'
+  | 'trial_credits'
+  | 'paid_token_pricing'
+  | 'unknown_pricing'
 export const PIPELINE_STATUSES = ['operational', 'degraded', 'unavailable', 'not_configured'] as const
 export const PIPELINE_COMPONENTS = [
   'scene_generation',
@@ -118,13 +136,55 @@ export interface NLPSceneSpecification {
   parser_model: string
 }
 
+export interface ProposedDetection {
+  object_id: string
+  object_class: 'human' | 'animal' | 'rescue_vessel' | 'rescue_vehicle'
+  bounding_box: [number, number, number, number]
+  visibility: 'full' | 'partial' | 'heavily_occluded'
+  confidence: number
+  notes?: string | null
+}
+
+export interface UncertainOrFlaggedDetection {
+  label: string
+  reason: string
+  raw_entry?: Record<string, unknown> | null
+}
+
+export interface AnnotationProposalResult {
+  image_path: string
+  image_width: number
+  image_height: number
+  model_id: string
+  provider: string
+  ground_truth_verified: false
+  proposal_status: 'unverified_ai_proposal'
+  detections: ProposedDetection[]
+  uncertain_detections: UncertainOrFlaggedDetection[]
+  missing_detections_note?: string | null
+  potential_hallucinations: string[]
+  validation_warnings: string[]
+  generated_at: string
+}
+
 export interface VerifiedObjectInput {
+  id?: string | null
   object_class: string
   bounding_box: BoundingBox
   visibility: EntityVisibility
   occlusion: OcclusionLevel
   visibility_ratio?: number | null
   situation?: string | null
+}
+
+export interface ProposeAnnotationsRequest {
+  model_id?: string | null
+  context?: string | null
+}
+
+export interface SaveDraftAnnotationsRequest {
+  entities: VerifiedObjectInput[]
+  notes?: string | null
 }
 
 export interface VerifyTaskAnnotationsRequest {
@@ -220,9 +280,14 @@ export interface SceneEntity {
   id: string
   object_class: string
   bounding_box: BoundingBox
+  normalized_bounding_box?: BoundingBox
+  center?: { x: number; y: number }
   visibility: EntityVisibility
   occlusion: OcclusionLevel
+  visibility_ratio?: number | null
+  ground_truth_verified?: boolean
   relationships: EntityRelationship[]
+  attributes?: Record<string, unknown>
 }
 
 export interface VisualQuestion {
@@ -266,10 +331,12 @@ export interface VisualTask {
   source_background_metadata?: Record<string, unknown> | null
   image_generation_provider?: string | null
   image_generation_status?: string | null
-  annotation_verification_status?: 'pending_verification' | 'verified' | 'no_target_visible'
+  annotation_verification_status?: 'pending_verification' | 'draft' | 'verified' | 'no_target_visible'
   lifecycle_stage?: string | null
   nlp_spec?: NLPSceneSpecification | null
   ground_truth_verified?: boolean
+  ai_proposals?: AnnotationProposalResult | null
+  draft_annotations?: SceneEntity[]
 }
 
 export interface TaskSummary {
@@ -295,8 +362,17 @@ export interface ModelAnswer {
   question_id: string
   model_id: string
   response: string | null
+  reference_answer?: string | null
+  normalized_response?: string | null
+  conversion_metadata?: Record<string, unknown> | null
+  actual_model_id?: string | null
+  finish_reason?: string | null
+  reasoning_config?: Record<string, unknown> | null
+  token_usage?: Record<string, number> | null
+  score?: number | null
   is_correct: boolean | null
   scoring_method: ScoringMethod
+  evaluation_status?: 'scored' | 'manual_review' | 'provider_unavailable' | 'error'
   execution_ms: number | null
   error: string | null
   error_category: ErrorCategory | null
@@ -310,6 +386,19 @@ export interface ModelRunResult {
   execution_ms: number | null
   error: string | null
   accuracy_by_capability: Partial<Record<Capability, number>>
+  provider?: string | null
+  actual_model_id?: string | null
+  is_mock?: boolean
+  is_exploratory_router?: boolean
+  rate_limited?: boolean
+  reasoning_config?: Record<string, unknown> | null
+  total_tokens?: number | null
+  total_questions?: number
+  scored_questions?: number
+  correct_count?: number
+  incorrect_count?: number
+  format_error_count?: number
+  provider_error_count?: number
 }
 
 export interface EvaluationResult {
@@ -392,6 +481,20 @@ export interface ModelProvider {
   provider: string
   status: ProviderStatus
   status_message: string | null
+  model_family?: string
+  model_size?: string | null
+  tier?: ModelTier
+  supports_image_input?: boolean
+  free_tier_status?: FreeTierStatus
+  pricing_summary?: string | null
+  rate_limit_summary?: string | null
+  data_use_disclosure?: string | null
+  required_env_var?: string | null
+  docs_url?: string | null
+  is_mock?: boolean
+  is_exploratory_router?: boolean
+  is_restricted_legacy?: boolean
+  underlying_model?: string | null
 }
 
 export interface PipelineStatusEntry {

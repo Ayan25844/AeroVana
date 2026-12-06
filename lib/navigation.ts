@@ -11,11 +11,22 @@ export interface RouteInfo {
 }
 
 export function describeRoute(pathname: string): RouteInfo {
-  const [root, id] = pathname.split('/').filter(Boolean)
+  const [root, id, sub] = pathname.split('/').filter(Boolean)
   const decodedId = id ? decodeURIComponent(id) : null
 
   if (!root) {
     return { title: 'Overview', crumbs: [{ label: 'Overview' }] }
+  }
+
+  if (root === 'tasks' && decodedId && sub === 'analytics') {
+    return {
+      title: 'Task analytics',
+      crumbs: [
+        { label: 'Task Library', href: '/tasks' },
+        { label: decodedId, href: `/tasks/${id}` },
+        { label: 'Analytics' },
+      ],
+    }
   }
 
   if (root === 'tasks' && decodedId) {

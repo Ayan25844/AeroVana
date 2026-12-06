@@ -5,6 +5,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 from app.schemas.nlp_scene import NLPSceneSpecification
+from app.services.agnes_annotation_proposer import AnnotationProposalResult
 from app.schemas.scene import (
     BenchmarkDivision,
     Capability,
@@ -153,17 +154,20 @@ class VisualTask(BaseModel):
     image_generation_provider: Optional[str] = None
     image_generation_status: Optional[str] = None
     annotation_verification_status: Literal[
-        "pending_verification", "verified", "no_target_visible"
+        "pending_verification", "draft", "verified", "no_target_visible"
     ] = "pending_verification"
     lifecycle_stage: Optional[TaskLifecycleStage] = None
     nlp_spec: Optional[NLPSceneSpecification] = None
     transform_config: Optional[DifficultyTransformConfig] = None
     ground_truth_verified: bool = False
+    ai_proposals: Optional[AnnotationProposalResult] = None
+    draft_annotations: list[SceneEntity] = Field(default_factory=list)
 
 
 class VerifiedObjectInput(BaseModel):
     """Independent human/verifier annotation for a visible object in a generated image."""
 
+    id: Optional[str] = None
     object_class: str = "rescue_boat"
     bounding_box: BoundingBox
     visibility: EntityVisibility = "visible"
@@ -171,6 +175,20 @@ class VerifiedObjectInput(BaseModel):
     visibility_ratio: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     situation: Optional[str] = None
     relationships: list[EntityRelationship] = Field(default_factory=list)
+
+
+class ProposeAnnotationsRequest(BaseModel):
+    """Optional overrides when requesting AI bounding-box proposals for a task image."""
+
+    model_id: Optional[str] = None
+    context: Optional[str] = None
+
+
+class SaveDraftAnnotationsRequest(BaseModel):
+    """Persist human-edited draft annotations without verifying or generating questions."""
+
+    entities: list[VerifiedObjectInput] = Field(default_factory=list)
+    notes: Optional[str] = None
 
 
 class VerifyTaskAnnotationsRequest(BaseModel):

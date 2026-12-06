@@ -1,14 +1,16 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowRight, Loader2, Play, Send } from 'lucide-react'
 import { DemoBanner, DemoBadge, EmptyState, ErrorState, PageIntro, ProviderBadge } from '@/components/common/page-primitives'
+import { TaskWorkflowBar } from '@/components/common/task-workflow-bar'
 import { EvaluationRunPanel } from '@/components/evaluate/evaluation-run-panel'
 import { useEvaluationRun } from '@/components/evaluate/use-evaluation-run'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -28,7 +30,7 @@ const DEFAULT_VALUES: EvaluationFormValues = {
   question_ids: [],
 }
 
-export function EvaluateView() {
+export function EvaluateView({ initialTaskId }: { initialTaskId?: string }) {
   const router = useRouter()
   const { source } = useBackendHealth()
   const { models, isLoading: modelsLoading } = useModelProviders()
@@ -44,10 +46,19 @@ export function EvaluateView() {
 
   const form = useForm<EvaluationFormValues>({
     resolver: zodResolver(evaluationFormSchema),
-    defaultValues: DEFAULT_VALUES,
+    defaultValues: {
+      ...DEFAULT_VALUES,
+      task_id: initialTaskId ?? '',
+    },
   })
   const { control, handleSubmit, watch, setValue, formState } = form
   const selectedTaskId = watch('task_id')
+
+  useEffect(() => {
+    if (initialTaskId && !selectedTaskId) {
+      setValue('task_id', initialTaskId)
+    }
+  }, [initialTaskId, selectedTaskId, setValue])
   const selectedModelIds = watch('model_ids')
   const questionScope = watch('question_scope')
   const selectedQuestionIds = watch('question_ids')
@@ -84,6 +95,9 @@ export function EvaluateView() {
         description="Run configured vision models against one task's visual questions. Every answer is scored against the stored reference answer, not against another AI model."
       />
       <DemoBanner source={source} />
+      {selectedTaskId && (
+        <TaskWorkflowBar taskId={selectedTaskId} activeStep="evaluate" isBenchmarkReady={Boolean(taskDetail?.ground_truth_verified && (taskDetail?.questions.length ?? 0) > 0)} />
+      )}
 
       <form onSubmit={submit} noValidate className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="flex flex-col gap-6 xl:col-span-7">
@@ -103,13 +117,15 @@ export function EvaluateView() {
                     onValueChange={(value) => {
                       field.onChange(value)
                       setValue('question_ids', [])
+                      setManualResponses({})
+                      setManualError(null)
                     }}
                     disabled={isRunning || tasksLoading}
                   >
                     <SelectTrigger id="task-select" className="w-full" aria-invalid={Boolean(formState.errors.task_id)}>
                       <SelectValue placeholder={tasksLoading ? 'Loading tasks…' : 'Select a task'} />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent alignItemWithTrigger={false} className="max-h-80">
                       {evaluableTasks.map((task) => (
                         <SelectItem key={task.id} value={task.id}>
                           {task.id} · {CAPABILITY_LABELS[task.capability]} · {task.question_count} questions
@@ -140,13 +156,18 @@ export function EvaluateView() {
           <Card className="border-border bg-card">
             <CardHeader>
               <div className="flex items-center justify-between gap-3">
-                <CardTitle className="text-base">2. Select models</CardTitle>
+                <div className="flex items-center gap-2">
+                  <CardTitle className="text-base">2. Select models</CardTitle>
+                  <Badge variant="outline" className="border-success/40 bg-success/10 text-success text-[10px]">
+                    Free Only
+                  </Badge>
+                </div>
                 {source === 'demo' && <DemoBadge />}
               </div>
               <CardDescription>
                 {source === 'demo'
                   ? 'Backend unreachable. The catalogue below is a demo list and no model has been confirmed.'
-                  : 'Only providers the backend reports as available can be selected.'}
+                  : 'Free-only evaluation is active: only verified zero-cost and free-tier models are selectable.'}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -161,34 +182,197 @@ export function EvaluateView() {
                   }
                 />
               ) : (
-                <fieldset className="flex flex-col gap-2" disabled={isRunning}>
+                <fieldset className="flex flex-col gap-4" disabled={isRunning}>
                   <legend className="sr-only">Vision models</legend>
-                  {models.map((model) => {
-                    const selectable = model.status === 'available'
-                    const checkboxId = `model-${model.model_id}`
+                  {(
+                    [
+                      { key: 'frontier', label: 'Frontier models' },
+                      { key: 'mid_tier', label: 'Mid-tier models' },
+                      { key: 'lightweight', label: 'Lightweight models' },
+                    ] as const
+                  ).map((group) => {
+                    const groupModels = models.filter(
+                      (m) =>
+                        !m.is_mock &&
+                        m.provider !== 'mock' &&
+                        !m.is_exploratory_router &&
+                        (m.tier ?? 'mid_tier') === group.key,
+                    )
+                    if (groupModels.length === 0) return null
                     return (
-                      <div
-                        key={model.model_id}
-                        className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5"
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <Checkbox
-                            id={checkboxId}
-                            disabled={!selectable}
-                            checked={selectedModelIds.includes(model.model_id)}
-                            onCheckedChange={(checked) => toggleModel(model.model_id, checked === true)}
-                          />
-                          <div className="flex min-w-0 flex-col">
-                            <Label htmlFor={checkboxId} className="text-sm font-medium">
-                              {model.name}
-                            </Label>
-                            <span className="truncate font-mono text-[11px] text-muted-foreground">{model.model_id}</span>
-                          </div>
-                        </div>
-                        <ProviderBadge status={source === 'demo' ? ('unavailable' as ProviderStatus) : model.status} />
+                      <div key={group.key} className="flex flex-col gap-2">
+                        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                          {group.label}
+                        </p>
+                        {groupModels.map((model) => {
+                          const isFreeAllowed =
+                            model.free_tier_status === 'zero_cost_model' ||
+                            model.free_tier_status === 'free_tier_account_access'
+                          const selectable =
+                            isFreeAllowed &&
+                            (model.status === 'available' ||
+                              model.status === 'api_key_configured_unverified' ||
+                              model.status === 'credentials_verified' ||
+                              model.status === 'image_inference_verified')
+                          const checkboxId = `model-${model.model_id}`
+                          const freeLabel =
+                            model.free_tier_status === 'zero_cost_model'
+                              ? 'Zero-cost model'
+                              : model.free_tier_status === 'free_tier_account_access'
+                                ? 'Free-tier account access'
+                                : model.free_tier_status === 'trial_credits'
+                                  ? 'Trial credits'
+                                  : model.free_tier_status === 'paid_token_pricing'
+                                    ? 'Paid token pricing'
+                                    : 'Unknown pricing'
+                          return (
+                            <div
+                              key={model.model_id}
+                              className="flex flex-col gap-1.5 rounded-md border border-border px-3 py-2.5"
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="flex min-w-0 items-start gap-3">
+                                  <Checkbox
+                                    id={checkboxId}
+                                    className="mt-0.5"
+                                    disabled={!selectable}
+                                    checked={selectedModelIds.includes(model.model_id)}
+                                    onCheckedChange={(checked) => toggleModel(model.model_id, checked === true)}
+                                  />
+                                  <div className="flex min-w-0 flex-col gap-1">
+                                    <Label htmlFor={checkboxId} className="text-sm font-medium">
+                                      {model.name}
+                                    </Label>
+                                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                                      <span className="font-mono">{model.provider}</span>
+                                      <span>·</span>
+                                      <span className="truncate font-mono">{model.model_id}</span>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <Badge variant="outline" className="text-[10px]">
+                                        {model.supports_image_input !== false ? 'Image input' : 'No image'}
+                                      </Badge>
+                                      <Badge variant="outline" className="text-[10px]">
+                                        {freeLabel}
+                                      </Badge>
+                                    </div>
+                                    {model.pricing_summary && (
+                                      <p className="text-[11px] text-muted-foreground">{model.pricing_summary}</p>
+                                    )}
+                                    {model.rate_limit_summary && (
+                                      <p className="text-[11px] text-muted-foreground">{model.rate_limit_summary}</p>
+                                    )}
+                                    {model.data_use_disclosure && (
+                                      <p className="text-[11px] text-warning">{model.data_use_disclosure}</p>
+                                    )}
+                                  </div>
+                                </div>
+                                <ProviderBadge
+                                  status={source === 'demo' ? ('temporarily_unavailable' as ProviderStatus) : model.status}
+                                />
+                              </div>
+                              {model.status_message && (
+                                <p className="pl-7 text-xs text-muted-foreground">{model.status_message}</p>
+                              )}
+                            </div>
+                          )
+                        })}
                       </div>
                     )
                   })}
+
+                  {models.some((m) => m.is_exploratory_router) && (
+                    <div className="flex flex-col gap-2 border-t border-border pt-3">
+                      <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                        Optional exploratory router (non-benchmark)
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Dynamic routers select a backend model per request. Actual model IDs are recorded, but outputs are never aggregated as a fixed-model benchmark score.
+                      </p>
+                      {models
+                        .filter((m) => m.is_exploratory_router)
+                        .map((model) => {
+                          const selectable =
+                            model.status === 'available' ||
+                            model.status === 'api_key_configured_unverified' ||
+                            model.status === 'credentials_verified' ||
+                            model.status === 'image_inference_verified'
+                          const checkboxId = `model-${model.model_id}`
+                          return (
+                            <div
+                              key={model.model_id}
+                              className="flex flex-col gap-1 rounded-md border border-dashed border-border px-3 py-2.5"
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="flex min-w-0 items-start gap-3">
+                                  <Checkbox
+                                    id={checkboxId}
+                                    className="mt-0.5"
+                                    disabled={!selectable}
+                                    checked={selectedModelIds.includes(model.model_id)}
+                                    onCheckedChange={(checked) => toggleModel(model.model_id, checked === true)}
+                                  />
+                                  <div className="flex min-w-0 flex-col gap-0.5">
+                                    <Label htmlFor={checkboxId} className="text-sm font-medium">
+                                      {model.name}
+                                    </Label>
+                                    <span className="truncate font-mono text-[11px] text-muted-foreground">
+                                      {model.provider} · {model.model_id}
+                                    </span>
+                                  </div>
+                                </div>
+                                <ProviderBadge
+                                  status={source === 'demo' ? ('temporarily_unavailable' as ProviderStatus) : model.status}
+                                />
+                              </div>
+                              {model.status_message && (
+                                <p className="pl-7 text-xs text-muted-foreground">{model.status_message}</p>
+                              )}
+                            </div>
+                          )
+                        })}
+                    </div>
+                  )}
+
+                  {models.some((m) => m.is_mock || m.provider === 'mock') && (
+                    <div className="flex flex-col gap-2 border-t border-border pt-3">
+                      <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                        Simulated local mock adapters (testing only — not real VLMs)
+                      </p>
+                      {models
+                        .filter((m) => m.is_mock || m.provider === 'mock')
+                        .map((model) => {
+                          const selectable = model.status === 'available'
+                          const checkboxId = `model-${model.model_id}`
+                          return (
+                            <div
+                              key={model.model_id}
+                              className="flex items-center justify-between gap-3 rounded-md border border-dashed border-border bg-muted/20 px-3 py-2"
+                            >
+                              <div className="flex min-w-0 items-center gap-3">
+                                <Checkbox
+                                  id={checkboxId}
+                                  disabled={!selectable}
+                                  checked={selectedModelIds.includes(model.model_id)}
+                                  onCheckedChange={(checked) => toggleModel(model.model_id, checked === true)}
+                                />
+                                <div className="flex min-w-0 flex-col">
+                                  <Label htmlFor={checkboxId} className="text-sm font-medium">
+                                    {model.name}
+                                  </Label>
+                                  <span className="truncate font-mono text-[11px] text-muted-foreground">
+                                    {model.model_id} · Simulated
+                                  </span>
+                                </div>
+                              </div>
+                              <Badge variant="outline" className="border-warning/40 text-warning text-[10px]">
+                                Simulated
+                              </Badge>
+                            </div>
+                          )
+                        })}
+                    </div>
+                  )}
                 </fieldset>
               )}
               {formState.errors.model_ids && (
@@ -214,6 +398,8 @@ export function EvaluateView() {
                     onValueChange={(value) => {
                       field.onChange(value)
                       setValue('question_ids', [])
+                      setManualResponses({})
+                      setManualError(null)
                     }}
                     disabled={isRunning || !selectedTaskId}
                   >

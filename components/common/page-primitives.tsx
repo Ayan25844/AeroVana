@@ -96,6 +96,7 @@ const RUN_STATUS_CLASS: Record<RunStatus, string> = {
   queued: 'border-border text-muted-foreground',
   running: 'border-primary/40 bg-primary/10 text-primary',
   completed: 'border-success/40 bg-success/10 text-success',
+  partial: 'border-warning/40 bg-warning/10 text-warning',
   failed: 'border-destructive/40 bg-destructive/10 text-destructive',
 }
 
@@ -108,9 +109,16 @@ export function RunStatusBadge({ status }: { status: RunStatus }) {
 }
 
 const PROVIDER_CLASS: Record<ProviderStatus, string> = {
+  integration_implemented: 'border-border text-muted-foreground',
+  api_key_missing: 'border-warning/40 bg-warning/10 text-warning',
+  api_key_configured_unverified: 'border-primary/40 bg-primary/10 text-primary',
+  credentials_verified: 'border-primary/50 bg-primary/15 text-primary',
+  image_inference_verified: 'border-success/40 bg-success/10 text-success',
+  temporarily_unavailable: 'border-destructive/40 bg-destructive/10 text-destructive',
+  unsupported_image_input: 'border-destructive/40 bg-destructive/10 text-destructive',
+  invalid_configuration: 'border-destructive/40 bg-destructive/10 text-destructive',
+  rate_limited: 'border-warning/40 bg-warning/10 text-warning',
   available: 'border-success/40 bg-success/10 text-success',
-  unconfigured: 'border-warning/40 bg-warning/10 text-warning',
-  unavailable: 'border-destructive/40 bg-destructive/10 text-destructive',
 }
 
 export function ProviderBadge({ status }: { status: ProviderStatus }) {

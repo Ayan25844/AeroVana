@@ -1,16 +1,20 @@
 from __future__ import annotations
 
+import inspect
 import json
 import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from app.core.config import get_settings
-from app.providers.vision.base import VisionProvider
-from app.providers.vision.gemini_provider import GeminiVisionProvider
-from app.providers.vision.mock_provider import MockVisionProvider
+from app.providers.vision.base import VisionProvider, strip_code_fences
+from app.providers.vision.catalogue import (
+    build_catalogue_providers,
+    get_model_catalogue,
+    is_free_tier_allowed,
+)
 from app.schemas.evaluation import (
     ErrorCategory,
     EvaluationResult,
@@ -22,27 +26,23 @@ from app.schemas.task import TaskSummary, VisualQuestion, VisualTask
 
 
 def build_provider_registry() -> dict[str, VisionProvider]:
-    settings = get_settings()
-    providers: list[VisionProvider] = [
-        MockVisionProvider(
-            model_id="mock-vision-v1",
-            name="Mock Vision v1 (Deterministic)",
-            noisy=False,
-        ),
-        MockVisionProvider(
-            model_id="mock-vision-noisy",
-            name="Mock Vision Noisy (Baseline Error)",
-            noisy=True,
-        ),
-        GeminiVisionProvider(model_id=settings.aerovana_gemini_model),
-    ]
-    return {p.model_id: p for p in providers}
+    providers, _ = build_catalogue_providers()
+    return providers
 
 
 def list_provider_infos(registry: dict[str, VisionProvider] | None = None) -> list[ModelProviderInfo]:
-    reg = registry or build_provider_registry()
+    if registry is None:
+        reg, meta_by_id = build_catalogue_providers()
+    else:
+        reg = registry
+        meta_by_id = {m.model_id: m for m in get_model_catalogue(include_paid=True)}
+
+    free_only = get_settings().aerovana_free_only_evaluation
     infos: list[ModelProviderInfo] = []
     for p in reg.values():
+        meta = meta_by_id.get(p.model_id)
+        if free_only and meta is not None and not is_free_tier_allowed(meta):
+            continue
         st, msg = p.status()
         infos.append(
             ModelProviderInfo(
@@ -51,13 +51,27 @@ def list_provider_infos(registry: dict[str, VisionProvider] | None = None) -> li
                 provider=p.provider,
                 status=st,
                 status_message=msg,
+                model_family=meta.model_family if meta else "unknown",
+                model_size=meta.model_size if meta else None,
+                tier=meta.tier if meta else "mid_tier",
+                supports_image_input=meta.supports_image_input if meta else True,
+                free_tier_status=meta.free_tier_status if meta else "unknown_pricing",
+                pricing_summary=meta.pricing_summary if meta else None,
+                rate_limit_summary=meta.rate_limit_summary if meta else None,
+                data_use_disclosure=meta.data_use_disclosure if meta else None,
+                required_env_var=meta.required_env_var if meta else None,
+                docs_url=meta.docs_url if meta else None,
+                is_mock=meta.is_mock if meta else (p.provider == "mock"),
+                is_exploratory_router=meta.is_exploratory_router if meta else False,
+                is_restricted_legacy=meta.is_restricted_legacy if meta else False,
+                underlying_model=meta.underlying_model if meta else None,
             )
         )
     return infos
 
 
 def _normalize_bool(text: str) -> Optional[str]:
-    clean = re.sub(r"[^a-z0-9]", "", text.strip().lower())
+    clean = re.sub(r"[^a-z0-9]", "", strip_code_fences(text).lower())
     if clean in ("true", "yes", "y", "1"):
         return "true"
     if clean in ("false", "no", "n", "0"):
@@ -66,30 +80,60 @@ def _normalize_bool(text: str) -> Optional[str]:
 
 
 def _normalize_int(text: str) -> Optional[int]:
-    stripped = text.strip()
+    stripped = strip_code_fences(text)
     if re.fullmatch(r"-?\d+", stripped):
         return int(stripped)
+    try:
+        obj = json.loads(stripped)
+        if isinstance(obj, dict) and "count" in obj and isinstance(obj["count"], (int, float)):
+            return int(obj["count"])
+    except (ValueError, TypeError):
+        pass
     matches = re.findall(r"\b\d+\b", stripped)
     if len(matches) == 1:
         return int(matches[0])
     return None
 
 
-def _parse_bbox(text: str) -> Optional[tuple[float, float, float, float]]:
-    """Parse normalized bbox from JSON object or [x, y, w, h] array."""
-    stripped = text.strip()
+def _parse_bbox_with_metadata(
+    text: str,
+) -> tuple[Optional[tuple[float, float, float, float]], Optional[str], Optional[dict[str, Any]]]:
+    """Parse normalized bbox or Gemini documented box_2d [ymin, xmin, ymax, xmax] (0..1000)."""
+    stripped = strip_code_fences(text)
     try:
         obj = json.loads(stripped)
         if isinstance(obj, dict) and all(k in obj for k in ("x", "y", "width", "height")):
-            return float(obj["x"]), float(obj["y"]), float(obj["width"]), float(obj["height"])
+            box = (float(obj["x"]), float(obj["y"]), float(obj["width"]), float(obj["height"]))
+            return box, None, None
+        if isinstance(obj, dict) and "box_2d" in obj and isinstance(obj["box_2d"], list) and len(obj["box_2d"]) == 4:
+            ymin, xmin, ymax, xmax = [float(v) for v in obj["box_2d"]]
+            x = round(xmin / 1000.0, 6)
+            y = round(ymin / 1000.0, 6)
+            width = round((xmax - xmin) / 1000.0, 6)
+            height = round((ymax - ymin) / 1000.0, 6)
+            norm_json = json.dumps({"x": x, "y": y, "width": width, "height": height})
+            meta = {
+                "format": "gemini_box_2d_1000",
+                "box_2d": [ymin, xmin, ymax, xmax],
+                "x": x,
+                "y": y,
+                "width": width,
+                "height": height,
+            }
+            return (x, y, width, height), norm_json, meta
         if isinstance(obj, list) and len(obj) == 4:
-            return float(obj[0]), float(obj[1]), float(obj[2]), float(obj[3])
+            return (float(obj[0]), float(obj[1]), float(obj[2]), float(obj[3])), None, None
     except (ValueError, TypeError):
         pass
     nums = re.findall(r"-?\d+(?:\.\d+)?", stripped)
     if len(nums) == 4:
-        return float(nums[0]), float(nums[1]), float(nums[2]), float(nums[3])
-    return None
+        return (float(nums[0]), float(nums[1]), float(nums[2]), float(nums[3])), None, None
+    return None, None, None
+
+
+def _parse_bbox(text: str) -> Optional[tuple[float, float, float, float]]:
+    box, _, _ = _parse_bbox_with_metadata(text)
+    return box
 
 
 def compute_bbox_iou(
@@ -124,7 +168,7 @@ def score_response(
         return 0.0, False, "scored", "no_answer"
 
     ref = question.reference_answer.strip().lower()
-    resp = raw_response.strip().lower()
+    resp = strip_code_fences(raw_response).lower()
 
     if resp in ("uncertain", "unknown", "cannot determine", "unsure"):
         return None, None, "manual_review", None
@@ -194,7 +238,7 @@ class EvaluationService:
         model_ids: list[str],
         question_ids: Optional[list[str]] = None,
     ) -> EvaluationResult:
-        if task.source_background_id is not None and not task.ground_truth_verified:
+        if not task.ground_truth_verified or task.annotation_verification_status == "draft":
             raise ValueError(
                 "Task annotations are unverified. Verify generated-image annotations before scoring."
             )
@@ -206,11 +250,54 @@ class EvaluationService:
         if not selected_questions:
             raise ValueError("No matching questions found for evaluation.")
 
+        settings = get_settings()
+        free_only = settings.aerovana_free_only_evaluation
+        meta_by_id = {m.model_id: m for m in get_model_catalogue(include_paid=True)}
+
         model_runs: list[ModelRunResult] = []
         all_answers: list[ModelAnswer] = []
 
         for model_id in model_ids:
             provider = self.registry.get(model_id)
+            meta = meta_by_id.get(model_id)
+            if free_only and provider is not None and provider.provider != "mock":
+                is_paid_or_unknown = (
+                    (meta is not None and not is_free_tier_allowed(meta))
+                    or provider.provider == "groq"
+                    or getattr(provider, "free_tier_status", None) in ("paid_token_pricing", "trial_credits", "unknown_pricing")
+                )
+                if is_paid_or_unknown:
+                    block_msg = (
+                        f"Model '{model_id}' is blocked by free-only evaluation policy "
+                        "(paid, trial, or unknown pricing)."
+                    )
+                    model_runs.append(
+                        ModelRunResult(
+                            model_id=model_id,
+                            model_name=provider.name,
+                            status="failed",
+                            accuracy=None,
+                            execution_ms=0,
+                            error=block_msg,
+                            provider=provider.provider,
+                        )
+                    )
+                    for q in selected_questions:
+                        all_answers.append(
+                            ModelAnswer(
+                                question_id=q.id,
+                                model_id=model_id,
+                                response=None,
+                                reference_answer=q.reference_answer,
+                                score=None,
+                                is_correct=None,
+                                scoring_method=q.scoring_method,
+                                evaluation_status="provider_unavailable",
+                                error=block_msg,
+                                error_category="provider_error",
+                            )
+                        )
+                    continue
             if provider is None:
                 model_runs.append(
                     ModelRunResult(
@@ -240,7 +327,12 @@ class EvaluationService:
                 continue
 
             prov_status, prov_msg = provider.status()
-            if prov_status != "available":
+            if prov_status not in (
+                "available",
+                "api_key_configured_unverified",
+                "credentials_verified",
+                "image_inference_verified",
+            ):
                 model_runs.append(
                     ModelRunResult(
                         model_id=provider.model_id,
@@ -271,13 +363,57 @@ class EvaluationService:
             total_ms = 0
             cap_scores: dict[str, list[float]] = {}
             scored_values: list[float] = []
+            ok_count = 0
+            total_tokens = 0
+            has_token_counts = False
+            actual_model_used: Optional[str] = None
+            first_error: Optional[str] = None
+            rate_limited = False
+            reasoning_cfg_used: Optional[dict[str, Any]] = getattr(provider, "reasoning_config", None)
 
-            for q in selected_questions:
+            for q_idx, q in enumerate(selected_questions):
                 # Send ONLY image_path and question text
-                pred = provider.answer_question(image_path=image_path, question=q.question)
+                try:
+                    sig = inspect.signature(provider.answer_question)
+                    if "answer_type" in sig.parameters:
+                        pred = provider.answer_question(
+                            image_path=image_path, question=q.question, answer_type=q.answer_type
+                        )
+                    else:
+                        pred = provider.answer_question(image_path=image_path, question=q.question)
+                except Exception as exc:
+                    pred_error = f"{type(exc).__name__}: {exc}"
+                    if first_error is None:
+                        first_error = pred_error
+                    all_answers.append(
+                        ModelAnswer(
+                            question_id=q.id,
+                            model_id=provider.model_id,
+                            response=None,
+                            reference_answer=q.reference_answer,
+                            score=None,
+                            is_correct=None,
+                            scoring_method=q.scoring_method,
+                            evaluation_status="error",
+                            execution_ms=0,
+                            error=pred_error,
+                            error_category="provider_error",
+                        )
+                    )
+                    continue
+
                 total_ms += pred.execution_ms
+                if pred.actual_model_id:
+                    actual_model_used = pred.actual_model_id
+                if pred.reasoning_config is not None:
+                    reasoning_cfg_used = pred.reasoning_config
+                if pred.token_usage and "total_tokens" in pred.token_usage:
+                    total_tokens += pred.token_usage["total_tokens"]
+                    has_token_counts = True
 
                 if pred.status != "ok":
+                    if first_error is None and pred.error:
+                        first_error = pred.error
                     eval_st = "provider_unavailable" if pred.status == "provider_unavailable" else "error"
                     all_answers.append(
                         ModelAnswer(
@@ -292,9 +428,42 @@ class EvaluationService:
                             execution_ms=pred.execution_ms,
                             error=pred.error,
                             error_category="provider_error",
+                            actual_model_id=pred.actual_model_id,
+                            finish_reason=pred.finish_reason,
+                            reasoning_config=pred.reasoning_config,
+                            token_usage=pred.token_usage,
+                            original_dimensions=pred.original_dimensions,
+                            effective_dimensions=pred.effective_dimensions,
+                            image_transformation=pred.image_transformation,
                         )
                     )
+                    if pred.error_code in ("upstream_rate_limit", "rate_limit", "quota_exhausted"):
+                        rate_limited = True
+                        for rem_q in selected_questions[q_idx + 1 :]:
+                            all_answers.append(
+                                ModelAnswer(
+                                    question_id=rem_q.id,
+                                    model_id=provider.model_id,
+                                    response=None,
+                                    reference_answer=rem_q.reference_answer,
+                                    score=None,
+                                    is_correct=None,
+                                    scoring_method=rem_q.scoring_method,
+                                    evaluation_status="provider_unavailable",
+                                    execution_ms=0,
+                                    error="Skipped after confirmed upstream rate limit (HTTP 429).",
+                                    error_category="provider_error",
+                                    reasoning_config=reasoning_cfg_used,
+                                )
+                            )
+                        break
                     continue
+
+                ok_count += 1
+                norm_resp_str: Optional[str] = None
+                conv_meta: Optional[dict[str, Any]] = None
+                if q.answer_type == "spatial_relation" and pred.response:
+                    _, norm_resp_str, conv_meta = _parse_bbox_with_metadata(pred.response)
 
                 score, is_correct, eval_st, err_cat = score_response(q, pred.response)
                 if score is not None:
@@ -306,6 +475,8 @@ class EvaluationService:
                         question_id=q.id,
                         model_id=provider.model_id,
                         response=pred.response,
+                        normalized_response=norm_resp_str,
+                        conversion_metadata=conv_meta,
                         reference_answer=q.reference_answer,
                         score=score,
                         is_correct=is_correct,
@@ -314,6 +485,13 @@ class EvaluationService:
                         execution_ms=pred.execution_ms,
                         error=None,
                         error_category=err_cat,
+                        actual_model_id=pred.actual_model_id,
+                        finish_reason=pred.finish_reason,
+                        reasoning_config=pred.reasoning_config,
+                        token_usage=pred.token_usage,
+                        original_dimensions=pred.original_dimensions,
+                        effective_dimensions=pred.effective_dimensions,
+                        image_transformation=pred.image_transformation,
                     )
                 )
 
@@ -323,19 +501,46 @@ class EvaluationService:
                 for cap, vals in cap_scores.items()
                 if vals
             }
+            model_ans = [a for a in all_answers if a.model_id == provider.model_id]
+            correct_cnt = sum(1 for a in model_ans if a.is_correct is True)
+            incorrect_cnt = sum(1 for a in model_ans if a.is_correct is False and a.error_category != "provider_error")
+            fmt_err_cnt = sum(1 for a in model_ans if a.error_category == "format_error")
+            prov_err_cnt = sum(1 for a in model_ans if a.evaluation_status in ("error", "provider_unavailable"))
+            total_q = len(selected_questions)
+            scored_q = len(scored_values)
+            if ok_count == 0 or scored_q == 0 and prov_err_cnt == total_q:
+                run_status = "failed"
+            elif prov_err_cnt > 0 or ok_count < total_q:
+                run_status = "partial"
+            else:
+                run_status = "completed"
+
             model_runs.append(
                 ModelRunResult(
                     model_id=provider.model_id,
                     model_name=provider.name,
-                    status="completed",
-                    accuracy=accuracy,
+                    status=run_status,  # type: ignore[arg-type]
+                    accuracy=None if run_status == "failed" else accuracy,
                     execution_ms=total_ms,
-                    error=None,
-                    accuracy_by_capability=acc_by_cap,
+                    error=first_error if run_status != "completed" else None,
+                    accuracy_by_capability={} if run_status == "failed" else acc_by_cap,
+                    provider=provider.provider,
+                    actual_model_id=actual_model_used,
+                    is_mock=(provider.provider == "mock"),
+                    is_exploratory_router=(provider.model_id == "openrouter/free"),
+                    rate_limited=rate_limited,
+                    reasoning_config=reasoning_cfg_used,
+                    total_tokens=total_tokens if has_token_counts else None,
+                    total_questions=total_q,
+                    scored_questions=scored_q,
+                    correct_count=correct_cnt,
+                    incorrect_count=incorrect_cnt,
+                    format_error_count=fmt_err_cnt,
+                    provider_error_count=prov_err_cnt,
                 )
             )
 
-        any_completed = any(m.status == "completed" for m in model_runs)
+        any_completed = any(m.status in ("completed", "partial") for m in model_runs)
         eval_status = "completed" if any_completed else "failed"
 
         task_summary = TaskSummary(
@@ -372,7 +577,7 @@ class EvaluationService:
         responses: dict[str, str],
     ) -> EvaluationResult:
         """Score manually submitted responses from external models (e.g. ChatGPT, Gemini UI)."""
-        if task.source_background_id is not None and not task.ground_truth_verified:
+        if not task.ground_truth_verified or task.annotation_verification_status == "draft":
             raise ValueError(
                 "Task annotations are unverified. Verify generated-image annotations before scoring."
             )
@@ -413,6 +618,9 @@ class EvaluationService:
             for cap, vals in cap_scores.items()
             if vals
         }
+        correct_cnt = sum(1 for a in answers if a.is_correct is True)
+        incorrect_cnt = sum(1 for a in answers if a.is_correct is False and a.error_category != "provider_error")
+        fmt_err_cnt = sum(1 for a in answers if a.error_category == "format_error")
         run_result = ModelRunResult(
             model_id=model_id,
             model_name=model_name,
@@ -421,6 +629,13 @@ class EvaluationService:
             execution_ms=0,
             error=None,
             accuracy_by_capability=acc_by_cap,
+            provider="manual_external",
+            total_questions=len(selected_questions),
+            scored_questions=len(scored_values),
+            correct_count=correct_cnt,
+            incorrect_count=incorrect_cnt,
+            format_error_count=fmt_err_cnt,
+            provider_error_count=0,
         )
         task_summary = TaskSummary(
             id=task.id,

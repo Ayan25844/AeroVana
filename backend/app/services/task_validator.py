@@ -178,12 +178,12 @@ class TaskValidator:
             )
         )
 
-        # 7. Referenced objects are actually rendered and visible
+        # 7. Referenced objects are actually rendered and visible (or human-verified on the image)
         submerged_refs: list[str] = []
         for q in task.questions:
             for eid in q.evidence_entity_ids:
                 ent = entity_map.get(eid)
-                if ent is not None and ent.visibility == "submerged":
+                if ent is not None and ent.visibility == "submerged" and not ent.ground_truth_verified:
                     submerged_refs.append(f"{q.id}:{eid}")
         checks.append(
             ValidationCheck(
@@ -196,18 +196,32 @@ class TaskValidator:
 
         # 8. Questions have sufficient visual evidence
         no_evidence = [q.id for q in task.questions if len(q.evidence_entity_ids) == 0]
-        checks.append(
-            ValidationCheck(
-                id="sufficient_evidence",
-                label="All questions have sufficient visual evidence",
-                status="passed" if (len(task.questions) > 0 and not no_evidence) else "failed",
-                detail=(
-                    f"{len(task.questions)} questions verified."
-                    if (len(task.questions) > 0 and not no_evidence)
-                    else f"Missing evidence for: {', '.join(no_evidence) or 'no questions generated'}"
-                ),
-            )
+        awaiting_annotation = (
+            not task.ground_truth_verified
+            and task.annotation_verification_status in ("pending_verification", "draft")
         )
+        if awaiting_annotation and len(task.questions) == 0:
+            checks.append(
+                ValidationCheck(
+                    id="sufficient_evidence",
+                    label="All questions have sufficient visual evidence",
+                    status="pending",
+                    detail="Awaiting human annotation approval before question generation.",
+                )
+            )
+        else:
+            checks.append(
+                ValidationCheck(
+                    id="sufficient_evidence",
+                    label="All questions have sufficient visual evidence",
+                    status="passed" if (len(task.questions) > 0 and not no_evidence) else "failed",
+                    detail=(
+                        f"{len(task.questions)} questions verified."
+                        if (len(task.questions) > 0 and not no_evidence)
+                        else f"Missing evidence for: {', '.join(no_evidence) or 'no questions generated'}"
+                    ),
+                )
+            )
 
         # 9 & 10. Reference answers match deterministic ground truth & no unsupported questions
         bad_answers = self._verify_question_answers(task.questions, task.entities, entity_map)
@@ -220,9 +234,12 @@ class TaskValidator:
             )
         )
 
-        overall_status: ValidationStatus = (
-            "failed" if any(c.status == "failed" for c in checks) else "passed"
-        )
+        if any(c.status == "failed" for c in checks):
+            overall_status: ValidationStatus = "failed"
+        elif any(c.status == "pending" for c in checks):
+            overall_status = "pending"
+        else:
+            overall_status = "passed"
         for q in task.questions:
             q.validation_status = "failed" if (
                 not q.evidence_entity_ids
@@ -267,6 +284,38 @@ class TaskValidator:
                     expected = self.answer_engine.compute_for_template(
                         "closest_person_side_to_boat", entities, target_ids=q.evidence_entity_ids[:2]
                     ).canonical_answer
+                elif "is there a visible rescue boat" in text:
+                    expected = self.answer_engine.compute_for_template("rescue_boat_present", entities).canonical_answer
+                elif "normalized bounding box" in text and "rescue boat" in text:
+                    expected = self.answer_engine.compute_for_template("locate_rescue_boat", entities).canonical_answer
+                elif "rescue boat partially submerged or occluded" in text:
+                    expected = self.answer_engine.compute_for_template("rescue_boat_occluded", entities).canonical_answer
+                elif "visibility status of the rescue boat" in text:
+                    expected = self.answer_engine.compute_for_template("rescue_boat_visibility_level", entities).canonical_answer
+                elif "how many visible " in text and "instances are in this flood scene" in text:
+                    cls_name = text.split("how many visible ", 1)[1].split(" instances", 1)[0].strip().replace(" ", "_")
+                    expected = self.answer_engine.compute_for_template(
+                        "count_entity_class", entities, target_ids=[cls_name]
+                    ).canonical_answer
+                elif "is there at least one visible " in text:
+                    cls_name = text.split("is there at least one visible ", 1)[1].split(" in the scene", 1)[0].strip().replace(" ", "_")
+                    expected = self.answer_engine.compute_for_template(
+                        "entity_class_present", entities, target_ids=[cls_name]
+                    ).canonical_answer
+                elif "provide the normalized bounding box" in text and len(q.evidence_entity_ids) >= 1:
+                    expected = self.answer_engine.compute_for_template(
+                        "locate_entity", entities, target_ids=q.evidence_entity_ids[:1]
+                    ).canonical_answer
+                elif "partially occluded or submerged?" in text and len(q.evidence_entity_ids) >= 1:
+                    expected = self.answer_engine.compute_for_template(
+                        "entity_occluded", entities, target_ids=q.evidence_entity_ids[:1]
+                    ).canonical_answer
+                elif "what is the visibility status of " in text and len(q.evidence_entity_ids) >= 1:
+                    expected = self.answer_engine.compute_for_template(
+                        "entity_visibility_level", entities, target_ids=q.evidence_entity_ids[:1]
+                    ).canonical_answer
+                elif "total visible humans, animals, rescue vessels, and vehicles" in text:
+                    expected = self.answer_engine.compute_for_template("total_rescue_targets", entities).canonical_answer
                 else:
                     # Unknown or unsupported question template
                     failures.append(q.id)

@@ -34,6 +34,8 @@ __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
+backend/.pytest_tmp/
+backend/data/annotation_proposals/
 backend/data/database/
 backend/data/generated/
 backend/data/datasets/*

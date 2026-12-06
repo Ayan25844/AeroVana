@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, status
 
+from app.providers.vision.openrouter_provider import check_openrouter_key
 from app.repositories.evaluation_repository import EvaluationRepository
 from app.repositories.task_repository import TaskRepository
 from app.schemas.evaluation import EvaluationRequest, EvaluationResult, ManualEvaluationRequest
@@ -63,6 +64,12 @@ def submit_manual_evaluation(request: ManualEvaluationRequest) -> EvaluationResu
     eval_repo = EvaluationRepository()
     eval_repo.save(result)
     return result
+
+
+@router.get("/diagnostics/openrouter-key")
+def diagnose_openrouter_key() -> dict[str, object]:
+    """Check OPENROUTER_API_KEY against /api/v1/key without exposing credentials."""
+    return check_openrouter_key()
 
 
 @router.get("/{evaluation_id}", response_model=EvaluationResult)

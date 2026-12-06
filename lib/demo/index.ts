@@ -63,7 +63,7 @@ export const DEMO_MODELS: DemoModel[] = [
     model_id: 'qwen/qwen2.5-vl-72b-instruct',
     name: 'Qwen2.5-VL 72B',
     provider: 'Alibaba',
-    status: 'unconfigured',
+    status: 'api_key_missing',
     status_message: 'Demo catalogue entry. Provider credentials are not confirmed.',
     simulatedAccuracy: 0.63,
   },
@@ -311,6 +311,8 @@ export async function demoFetch(resource: Resource): Promise<unknown> {
       return sortedTasks().map(summarise)
     case 'task':
       return requireTask(resource.id)
+    case 'task_evaluations':
+      return [...store.evaluations.values()].filter((ev) => ev.task.id === resource.id)
     case 'evaluation':
       return requireEvaluation(resource.id)
     case 'analytics':
