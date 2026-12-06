@@ -85,13 +85,20 @@ def get_analytics_summary(
 
     for ev in all_evals:
         q_map = {q.id: q for q in ev.questions}
+        excluded_routers = {
+            m.model_id for m in ev.models if m.is_exploratory_router or m.model_id == "openrouter/free"
+        }
         for m in ev.models:
+            if m.model_id in excluded_routers:
+                continue
             if model_id and m.model_id != model_id:
                 continue
             if m.accuracy is not None:
                 run_accuracies.append(m.accuracy)
 
         for ans in ev.answers:
+            if ans.model_id in excluded_routers:
+                continue
             if model_id and ans.model_id != model_id:
                 continue
             if ans.error_category is not None:

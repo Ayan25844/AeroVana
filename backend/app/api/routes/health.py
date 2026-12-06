@@ -23,7 +23,9 @@ async def get_health() -> HealthResponse:
     now_iso = datetime.now(timezone.utc).isoformat()
 
     has_real_provider = any(
-        m.provider != "mock" and m.status == "available" for m in vision_models
+        m.provider != "mock"
+        and m.status in ("available", "api_key_configured_unverified", "credentials_verified", "image_inference_verified")
+        for m in vision_models
     )
 
     pipeline = [
@@ -56,9 +58,9 @@ async def get_health() -> HealthResponse:
             status="operational" if has_real_provider else "degraded",
             last_run_at=now_iso,
             message=(
-                "Mock and external vision providers available."
+                "External VLM provider(s) configured and ready alongside local mock adapters."
                 if has_real_provider
-                else "Mock vision adapters active; external Gemini provider unconfigured (GEMINI_API_KEY not set)."
+                else "Mock vision adapters active; set GEMINI_API_KEY, GROQ_API_KEY, or OPENROUTER_API_KEY to enable real VLMs."
             ),
         ),
     ]

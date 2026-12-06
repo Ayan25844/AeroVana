@@ -9,17 +9,29 @@ from app.providers.image.agnes_image_provider import (
     AgnesProviderError,
     AgnesTimeoutError,
 )
+from app.repositories.evaluation_repository import EvaluationRepository
 from app.repositories.task_repository import TaskRepository
+from app.schemas.evaluation import EvaluationResult
 from app.schemas.nlp_scene import NLPParseRequest, NLPSceneSpecification
 from app.schemas.scene import SceneConfig
 from app.schemas.task import (
     HumanReviewRequest,
     NormalizedBoundingBox,
     NormalizedPoint,
+    ProposeAnnotationsRequest,
+    SaveDraftAnnotationsRequest,
     SceneEntity,
     TaskSummary,
+    VerifiedObjectInput,
     VerifyTaskAnnotationsRequest,
     VisualTask,
+)
+from app.services.agnes_annotation_proposer import (
+    DEFAULT_AGNES_VISION_MODEL,
+    AgnesAnnotationProposer,
+    AgnesProposalConfigError,
+    AgnesProposalError,
+    AgnesProposalResponseError,
 )
 from app.services.nlp_scene_parser import GeminiNLPSceneParser, NLPConfigError, NLPParserError
 from app.services.question_generator import QuestionGenerator
@@ -88,6 +100,16 @@ def get_task(task_id: str) -> VisualTask:
     return task
 
 
+@router.get("/{task_id}/evaluations", response_model=list[EvaluationResult])
+def list_task_evaluations(task_id: str) -> list[EvaluationResult]:
+    """Return all evaluation runs scoped strictly to the specified task."""
+    repo = TaskRepository()
+    task = repo.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail=f"Task '{task_id}' not found.")
+    return EvaluationRepository().list_for_task(task_id)
+
+
 @router.post("/{task_id}/validate", response_model=VisualTask)
 def validate_task(task_id: str) -> VisualTask:
     repo = TaskRepository()
@@ -134,6 +156,115 @@ def submit_human_review(task_id: str, body: HumanReviewRequest) -> VisualTask:
     return task
 
 
+def _build_scene_entities(
+    items: list[VerifiedObjectInput],
+    width: float,
+    height: float,
+    *,
+    verified: bool,
+) -> list[SceneEntity]:
+    entities: list[SceneEntity] = []
+    used_ids: set[str] = set()
+    class_counters: dict[str, int] = {}
+
+    for item in items:
+        candidate_id = (item.id or "").strip()
+        if candidate_id and candidate_id not in used_ids:
+            entity_id = candidate_id
+        else:
+            counter = class_counters.get(item.object_class, 0) + 1
+            while f"{item.object_class}_{counter}" in used_ids:
+                counter += 1
+            class_counters[item.object_class] = counter
+            entity_id = f"{item.object_class}_{counter}"
+        used_ids.add(entity_id)
+
+        bb = item.bounding_box
+        nx = round(max(0.0, min(1.0, bb.x / width)), 6)
+        ny = round(max(0.0, min(1.0, bb.y / height)), 6)
+        nw = round(max(0.0, min(1.0 - nx, bb.width / width)), 6)
+        nh = round(max(0.0, min(1.0 - ny, bb.height / height)), 6)
+        cx = round(max(0.0, min(1.0, (bb.x + bb.width / 2.0) / width)), 6)
+        cy = round(max(0.0, min(1.0, (bb.y + bb.height / 2.0) / height)), 6)
+        entities.append(
+            SceneEntity(
+                id=entity_id,
+                object_class=item.object_class,
+                bounding_box=bb,
+                normalized_bounding_box=NormalizedBoundingBox(
+                    x=nx, y=ny, width=nw, height=nh
+                ),
+                center=NormalizedPoint(x=cx, y=cy),
+                visibility=item.visibility,
+                occlusion=item.occlusion,
+                visibility_ratio=item.visibility_ratio,
+                ground_truth_verified=verified,
+                relationships=list(item.relationships),
+                attributes={"situation": item.situation} if item.situation else {},
+            )
+        )
+    return entities
+
+
+@router.post("/{task_id}/annotations/propose", response_model=VisualTask)
+def propose_task_annotations(
+    task_id: str, body: Optional[ProposeAnnotationsRequest] = None
+) -> VisualTask:
+    """Generate unverified AI bounding-box proposals for a task's image."""
+    repo = TaskRepository()
+    task = repo.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail=f"Task '{task_id}' not found.")
+    image_path = repo.get_image_path(task_id)
+    if image_path is None or not image_path.is_file():
+        raise HTTPException(status_code=400, detail="Task has no accessible image on disk.")
+
+    model_id = (body.model_id if body and body.model_id else None) or DEFAULT_AGNES_VISION_MODEL
+    context = body.context if body and body.context else task.description
+    proposer = AgnesAnnotationProposer(model_id=model_id)
+    try:
+        proposal = proposer.propose(image_path, context=context)
+    except AgnesProposalConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (AgnesProposalResponseError, AgnesProposalError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    task.ai_proposals = proposal
+    if not task.ground_truth_verified:
+        task.draft_annotations = []
+        task.entities = []
+        task.questions = []
+        task.annotation_verification_status = "pending_verification"
+        task.lifecycle_stage = "annotation_pending"
+    repo.save(task)
+    return task
+
+
+@router.put("/{task_id}/annotations/draft", response_model=VisualTask)
+def save_draft_annotations(
+    task_id: str, body: SaveDraftAnnotationsRequest
+) -> VisualTask:
+    """Persist human-edited draft annotations without marking ground truth verified."""
+    repo = TaskRepository()
+    task = repo.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail=f"Task '{task_id}' not found.")
+    if task.image is None or task.image.width <= 0 or task.image.height <= 0:
+        raise HTTPException(status_code=400, detail="Task has no valid image dimensions.")
+
+    draft_entities = _build_scene_entities(
+        body.entities, float(task.image.width), float(task.image.height), verified=False
+    )
+    task.draft_annotations = draft_entities
+    task.entities = []
+    task.questions = []
+    task.ground_truth_verified = False
+    task.annotation_verification_status = "draft"
+    task.lifecycle_stage = "annotation_pending"
+    repo.save(task)
+    return task
+
+
 @router.post("/{task_id}/annotations", response_model=VisualTask)
 def verify_task_annotations(
     task_id: str, body: VerifyTaskAnnotationsRequest
@@ -156,44 +287,23 @@ def verify_task_annotations(
                 status_code=400,
                 detail="Provide at least one verified entity or set status='no_target_visible'.",
             )
-        for idx, item in enumerate(body.entities, start=1):
-            bb = item.bounding_box
-            nx = round(max(0.0, min(1.0, bb.x / w)), 6)
-            ny = round(max(0.0, min(1.0, bb.y / h)), 6)
-            nw = round(max(0.0, min(1.0 - nx, bb.width / w)), 6)
-            nh = round(max(0.0, min(1.0 - ny, bb.height / h)), 6)
-            cx = round(max(0.0, min(1.0, (bb.x + bb.width / 2.0) / w)), 6)
-            cy = round(max(0.0, min(1.0, (bb.y + bb.height / 2.0) / h)), 6)
-            verified_entities.append(
-                SceneEntity(
-                    id=f"{item.object_class}_{idx}",
-                    object_class=item.object_class,
-                    bounding_box=bb,
-                    normalized_bounding_box=NormalizedBoundingBox(
-                        x=nx, y=ny, width=nw, height=nh
-                    ),
-                    center=NormalizedPoint(x=cx, y=cy),
-                    visibility=item.visibility,
-                    occlusion=item.occlusion,
-                    visibility_ratio=item.visibility_ratio,
-                    ground_truth_verified=True,
-                    relationships=list(item.relationships),
-                    attributes={"situation": item.situation} if item.situation else {},
-                )
-            )
+        verified_entities = _build_scene_entities(body.entities, w, h, verified=True)
 
     task.entities = verified_entities
+    task.draft_annotations = list(verified_entities)
     task.ground_truth_verified = True
     task.annotation_verification_status = body.status
-    task.questions = (
-        QuestionGenerator().generate(
-            entities=verified_entities,
-            requested_capability=task.config.capability,
-            max_questions=5,
-        )
-        if verified_entities
-        else []
-    )
+    if body.status == "verified":
+        try:
+            task.questions = QuestionGenerator().generate_strict(
+                entities=verified_entities,
+                requested_capability=task.config.capability,
+                max_questions=5,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    else:
+        task.questions = []
     task.lifecycle_stage = (
         "benchmark_ready"
         if (body.status == "verified" and len(task.questions) > 0)

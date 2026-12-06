@@ -20,6 +20,11 @@ from app.repositories.task_repository import TaskRepository
 from app.schemas.nlp_scene import NLPSceneSpecification
 from app.schemas.scene import BenchmarkDivision, SceneConfig, default_transform_for_division
 from app.schemas.task import SceneEntity, SceneImage, TaskLifecycleStage, VisualTask
+from app.services.agnes_annotation_proposer import (
+    AgnesAnnotationProposer,
+    AgnesProposalError,
+    AnnotationProposalResult,
+)
 from app.services.ground_truth import GroundTruthEngine
 from app.services.question_generator import QuestionGenerator
 from app.services.scene_planner import ScenePlanner
@@ -125,6 +130,7 @@ class TaskPipeline:
         image_storage: ImageStorage | None = None,
         task_repo: TaskRepository | None = None,
         agnes_provider: AgnesImageProvider | None = None,
+        annotation_proposer: AgnesAnnotationProposer | None = None,
     ):
         self.planner = planner or ScenePlanner()
         self.renderer = renderer or ProceduralFloodRenderer()
@@ -134,6 +140,7 @@ class TaskPipeline:
         self.image_storage = image_storage or ImageStorage()
         self.task_repo = task_repo or TaskRepository()
         self.agnes_provider = agnes_provider
+        self.annotation_proposer = annotation_proposer
 
     def generate_task(self, config: SceneConfig) -> tuple[VisualTask, Path]:
         task_id = f"task_{uuid.uuid4().hex[:12]}"
@@ -218,6 +225,22 @@ class TaskPipeline:
         image_path = stored_image.local_path
         image_url = stored_image.public_url
 
+        ai_proposals: AnnotationProposalResult | None = None
+        if planned.is_background_selection_only:
+            proposer = self.annotation_proposer
+            if proposer is None and (get_settings().agnes_api_key or "").strip():
+                proposer = AgnesAnnotationProposer()
+            if proposer is not None:
+                context_text = (
+                    config.nlp_spec.raw_description
+                    if config.nlp_spec is not None
+                    else config.additional_instructions
+                )
+                try:
+                    ai_proposals = proposer.propose(image_path, context=context_text)
+                except (AgnesProposalError, OSError, ValueError) as exc:
+                    logger.warning("Non-fatal AI annotation proposal failure for %s: %s", task_id, exc)
+
         task = VisualTask(
             id=task_id,
             status="completed",
@@ -248,6 +271,7 @@ class TaskPipeline:
             nlp_spec=config.nlp_spec,
             transform_config=transform_cfg,
             ground_truth_verified=False if planned.is_background_selection_only else True,
+            ai_proposals=ai_proposals,
         )
 
         # 6. Independent automated validation

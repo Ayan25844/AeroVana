@@ -88,6 +88,7 @@ export const RUN_STATUS_LABELS: Record<RunStatus, string> = {
   queued: 'Queued',
   running: 'Running',
   completed: 'Completed',
+  partial: 'Partial',
   failed: 'Failed',
 }
 
@@ -138,9 +139,16 @@ export const ERROR_CATEGORY_LABELS: Record<ErrorCategory, string> = {
 }
 
 export const PROVIDER_STATUS_LABELS: Record<ProviderStatus, string> = {
+  integration_implemented: 'Integration implemented',
+  api_key_missing: 'API key missing',
+  api_key_configured_unverified: 'API key configured, not verified',
+  credentials_verified: 'Credentials verified',
+  image_inference_verified: 'Image inference tested',
+  temporarily_unavailable: 'Temporarily unavailable',
+  unsupported_image_input: 'Unsupported image input',
+  invalid_configuration: 'Invalid configuration',
+  rate_limited: 'Rate limited',
   available: 'Available',
-  unconfigured: 'Not configured',
-  unavailable: 'Unavailable',
 }
 
 export const PIPELINE_STATUS_LABELS: Record<PipelineStatus, string> = {

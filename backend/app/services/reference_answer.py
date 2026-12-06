@@ -223,7 +223,8 @@ class ReferenceAnswerEngine:
             cls_name = target_ids[0]
             matches = [
                 e for e in entities
-                if e.object_class == cls_name and e.visibility != "submerged"
+                if e.object_class == cls_name
+                and (e.ground_truth_verified or e.visibility != "submerged")
             ]
             count = len(matches)
             return ComputedAnswer(
@@ -240,7 +241,8 @@ class ReferenceAnswerEngine:
             cls_name = target_ids[0]
             matches = [
                 e for e in entities
-                if e.object_class == cls_name and e.visibility != "submerged"
+                if e.object_class == cls_name
+                and (e.ground_truth_verified or e.visibility != "submerged")
             ]
             is_present = len(matches) > 0
             return ComputedAnswer(
@@ -268,7 +270,10 @@ class ReferenceAnswerEngine:
             if not target_ids:
                 raise ValueError("entity_occluded requires [entity_id]")
             ent = by_id[target_ids[0]]
-            is_occ = ent.occlusion in ("partial", "heavy") or ent.visibility == "partially_visible"
+            is_occ = (
+                ent.occlusion in ("partial", "heavy")
+                or ent.visibility in ("partially_visible", "submerged")
+            )
             return ComputedAnswer(
                 canonical_answer="true" if is_occ else "false",
                 human_readable_answer="Yes, partially occluded or submerged" if is_occ else "No, unoccluded",
@@ -293,7 +298,8 @@ class ReferenceAnswerEngine:
             target_classes = {"human", "animal", "rescue_vessel", "rescue_vehicle", "person", "rescue_boat"}
             visible_targets = [
                 e for e in entities
-                if e.object_class in target_classes and e.visibility != "submerged"
+                if e.object_class in target_classes
+                and (e.ground_truth_verified or e.visibility != "submerged")
             ]
             return ComputedAnswer(
                 canonical_answer=str(len(visible_targets)),

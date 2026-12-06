@@ -67,12 +67,34 @@ class QuestionGenerator:
             )
         return questions
 
+    def generate_strict(
+        self,
+        entities: list[SceneEntity],
+        requested_capability: Capability = "mixed",
+        max_questions: int = 5,
+    ) -> list[VisualQuestion]:
+        """Generate questions or raise an explanatory ValueError if none can be produced."""
+        if not entities:
+            raise ValueError("Cannot generate questions: no verified entities are present.")
+        questions = self.generate(
+            entities=entities,
+            requested_capability=requested_capability,
+            max_questions=max_questions,
+        )
+        if not questions:
+            classes = sorted({e.object_class for e in entities})
+            raise ValueError(
+                f"QuestionGenerator produced zero questions for verified entity classes {classes}; "
+                "verify entity classes and visibility."
+            )
+        return questions
+
     def _build_candidates(self, entities: list[SceneEntity]) -> list[_CandidateQuestion]:
         candidates: list[_CandidateQuestion] = []
-        people = [e for e in entities if e.object_class == "person" and e.visibility != "submerged"]
-        buildings = [e for e in entities if e.object_class == "building" and e.visibility != "submerged"]
-        boats = [e for e in entities if e.object_class == "rescue_boat" and e.visibility != "submerged"]
-        roads = [e for e in entities if e.object_class == "road_segment" and e.visibility != "submerged"]
+        people = [e for e in entities if e.object_class == "person" and (e.ground_truth_verified or e.visibility != "submerged")]
+        buildings = [e for e in entities if e.object_class == "building" and (e.ground_truth_verified or e.visibility != "submerged")]
+        boats = [e for e in entities if e.object_class == "rescue_boat" and (e.ground_truth_verified or e.visibility != "submerged")]
+        roads = [e for e in entities if e.object_class == "road_segment" and (e.ground_truth_verified or e.visibility != "submerged")]
 
         # 1. Object counting
         if people:
@@ -178,7 +200,8 @@ class QuestionGenerator:
         generic_classes = ("human", "animal", "rescue_vessel", "rescue_vehicle")
         generic_entities = [
             e for e in entities
-            if e.object_class in generic_classes and e.visibility != "submerged"
+            if e.object_class in generic_classes
+            and (e.ground_truth_verified or e.visibility != "submerged")
         ]
         if generic_entities:
             present_classes = sorted({e.object_class for e in generic_entities})

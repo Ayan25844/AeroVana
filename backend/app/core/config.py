@@ -75,8 +75,24 @@ class Settings(BaseSettings):
     )
 
     gemini_api_key: Optional[str] = Field(default=None, alias="GEMINI_API_KEY")
-    aerovana_gemini_model: str = Field(
-        default="gemini-3.5-flash-lite", alias="AEROVANA_GEMINI_MODEL"
+    aerovana_gemini_nlp_model: str = Field(
+        default="gemini-2.5-flash", alias="AEROVANA_GEMINI_NLP_MODEL"
+    )
+    aerovana_gemini_vision_model: str = Field(
+        default="gemini-3.5-flash-lite", alias="AEROVANA_GEMINI_VISION_MODEL"
+    )
+
+    groq_api_key: Optional[str] = Field(default=None, alias="GROQ_API_KEY")
+    groq_vision_model: str = Field(
+        default="qwen/qwen3.8-27b", alias="GROQ_VISION_MODEL"
+    )
+
+    openrouter_api_key: Optional[str] = Field(default=None, alias="OPENROUTER_API_KEY")
+    openrouter_vision_model: str = Field(
+        default="google/gemma-4-31b-it:free", alias="OPENROUTER_VISION_MODEL"
+    )
+    aerovana_free_only_evaluation: bool = Field(
+        default=True, alias="AEROVANA_FREE_ONLY_EVALUATION"
     )
 
     cloudflare_account_id: Optional[str] = Field(

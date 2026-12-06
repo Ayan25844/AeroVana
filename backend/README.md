@@ -9,7 +9,7 @@ Each request generates **one** complete visual task:
 4. **Evidence-Backed Visual Question Generation** (object counting, spatial reasoning, occlusion/visibility, obstacle identification, cross-object reasoning)
 5. **Deterministic Reference-Answer Generation** (computed directly from ground-truth entities, never via an LLM)
 6. **Automated 10-Point Task Validation** (+ human visual review and annotation verification status support)
-7. **Multimodal Model Evaluation & Three-Division Analytics** (SQLite in development, PostgreSQL in production, deterministic scoring, mock adapters, optional Gemini vision adapter, manual external-model submission, and CSV/PDF division reports)
+7. **Multimodal Model Evaluation & Three-Division Analytics** (SQLite in development, PostgreSQL in production, deterministic scoring, mock adapters, free-only policy enforcement, multi-provider VLM adapters for Gemini/OpenRouter/Groq, manual external-model submission, task-scoped analytics, and CSV/PDF division reports)
 
 ---
 
@@ -76,9 +76,13 @@ AeroVana supports real aerial flood-background datasets (`AEROVANA_DATASETS_DIR`
   - `download_flood_datasets.py` — downloads and extracts flood imagery datasets into `data/datasets/`
   - `classify_backgrounds.py` — classifies and builds `data/datasets/curated/background_metadata.json`
   - `upload_curated_to_supabase.py` — normalizes paths in `background_metadata.json` to relative POSIX paths and uploads curated images/masks to `curated/` in Supabase Storage
+  - `propose_annotations.py` — CLI utility to run `AgnesAnnotationProposer` on an image and write JSON, annotated preview PNG, and Markdown report outputs
 - **Optional external providers** (configured in `backend/.env`):
-  - `GEMINI_API_KEY` & `AEROVANA_GEMINI_MODEL` (default `gemini-3.5-flash-lite`) — enables `GeminiVisionProvider` evaluation and `GeminiNLPSceneParser` (`/api/v1/tasks/parse-nlp`)
-  - `AGNES_API_KEY`, `AGNES_IMAGE_MODEL` (default `agnes-image-2.5-flash`), `AGNES_TIMEOUT_SECONDS` — enables `AgnesImageProvider` image-to-image scene editing
+  - `GEMINI_API_KEY`, `AEROVANA_GEMINI_NLP_MODEL` (default `gemini-2.5-flash`), and `AEROVANA_GEMINI_VISION_MODEL` (default `gemini-3.5-flash-lite`) — enables `GeminiNLPSceneParser` (`/api/v1/tasks/parse-nlp`) and `GeminiVisionProvider` (including direct Gemma 4 models)
+  - `OPENROUTER_API_KEY` & `OPENROUTER_VISION_MODEL` (default `google/gemma-4-31b-it:free`) — enables `OpenRouterVisionProvider` free-tier models and exploratory `openrouter/free` router
+  - `GROQ_API_KEY` & `GROQ_VISION_MODEL` (default `qwen/qwen3.8-27b`) — enables `GroqVisionProvider` (blocked when `AEROVANA_FREE_ONLY_EVALUATION=true`)
+  - `AEROVANA_FREE_ONLY_EVALUATION` (default `true`) — blocks paid, trial, and unknown-pricing vision models during evaluation
+  - `AGNES_API_KEY`, `AGNES_IMAGE_MODEL` (default `agnes-image-2.5-flash`), `AGNES_TIMEOUT_SECONDS` — enables `AgnesImageProvider` image-to-image scene editing and `AgnesAnnotationProposer` (`agnes-3.0-flash`)
   - `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_FLUX_MODEL` (default `@cf/black-forest-labs/flux-2-klein-4b`), `CLOUDFLARE_TIMEOUT_SECONDS` — enables `CloudflareFluxProvider` asset/scene generation
 
 ---
@@ -119,13 +123,17 @@ cd backend
 | `POST` | `/api/v1/tasks/generate` | Generate one synthetic flood-rescue scene, ground truth, questions, reference answers, and validation report |
 | `GET` | `/api/v1/tasks` | List generated tasks (supports `limit`, `offset`, `environment`, `capability`, `validation_status`) |
 | `GET` | `/api/v1/tasks/{task_id}` | Retrieve full task details, entities, questions, and validation report |
+| `GET` | `/api/v1/tasks/{task_id}/evaluations` | List all evaluation runs scoped strictly to the specified task |
 | `POST` | `/api/v1/tasks/{task_id}/validate` | Re-run the 10-point automated validation checks |
-| `POST` | `/api/v1/tasks/{task_id}/annotations` | Record independently verified entity annotations and regenerate questions |
+| `POST` | `/api/v1/tasks/{task_id}/annotations/propose` | Generate unverified AI bounding-box proposals for a task image |
+| `PUT` | `/api/v1/tasks/{task_id}/annotations/draft` | Persist human-edited draft annotations without verifying ground truth |
+| `POST` | `/api/v1/tasks/{task_id}/annotations` | Record independently verified entity annotations and generate questions |
 | `POST` | `/api/v1/tasks/{task_id}/human-review` | Record human visual review status (`unreviewed`, `approved`, `flagged`) and notes |
 | `GET` | `/api/v1/backgrounds` | List eligible curated flood backgrounds from `background_metadata.json` |
 | `GET` | `/api/v1/backgrounds/{background_id}/image` | Serve a curated background image for UI preview |
 | `POST` | `/api/v1/evaluations/run` | Evaluate a task against one or more model IDs (sends only image + question to the model) |
 | `POST` | `/api/v1/evaluations/manual` | Score and persist manually submitted responses from external models |
+| `GET` | `/api/v1/evaluations/diagnostics/openrouter-key` | Check `OPENROUTER_API_KEY` validity via `/api/v1/key` without exposing credentials |
 | `GET` | `/api/v1/evaluations/{evaluation_id}` | Retrieve evaluation responses, scores, and capability breakdown |
 | `GET` | `/api/v1/analytics/summary` | Real aggregated metrics from the database (tasks, validation, accuracy by model/capability/error) |
 | `GET` | `/api/v1/analytics/divisions` | Model performance comparison across Normal, Moderate, and Difficult benchmark divisions |
@@ -145,6 +153,8 @@ cd backend
 - **Mocked for repeatable testing:**
   - `mock-vision-v1` and `mock-vision-noisy` (`MockVisionProvider`) — deterministic local test adapters that inspect image bytes/questions without reading ground-truth metadata. They do not represent real VLM capabilities.
 - **Requires external credentials:**
-  - `GeminiVisionProvider` & `GeminiNLPSceneParser` — require `GEMINI_API_KEY` (default model `gemini-3.5-flash-lite` via `AEROVANA_GEMINI_MODEL`). When unconfigured, the backend reports `unconfigured` / `provider_unavailable` instead of fabricating responses.
-  - `AgnesImageProvider` — requires `AGNES_API_KEY` (default `agnes-image-2.5-flash`).
+  - `GeminiVisionProvider` & `GeminiNLPSceneParser` — require `GEMINI_API_KEY` (defaults: `AEROVANA_GEMINI_VISION_MODEL=gemini-3.5-flash-lite` for vision, `AEROVANA_GEMINI_NLP_MODEL=gemini-2.5-flash` for NLP). When unconfigured, the backend reports `api_key_missing` / `provider_unavailable` instead of fabricating responses.
+  - `OpenRouterVisionProvider` — requires `OPENROUTER_API_KEY` (default `OPENROUTER_VISION_MODEL=google/gemma-4-31b-it:free`, plus catalogue free models and exploratory `openrouter/free` router).
+  - `GroqVisionProvider` — requires `GROQ_API_KEY` (default `GROQ_VISION_MODEL=qwen/qwen3.8-27b`, blocked when `AEROVANA_FREE_ONLY_EVALUATION=true`).
+  - `AgnesImageProvider` & `AgnesAnnotationProposer` — require `AGNES_API_KEY` (defaults `agnes-image-2.5-flash` and `agnes-3.0-flash`).
   - `CloudflareFluxProvider` — requires `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (default `@cf/black-forest-labs/flux-2-klein-4b`).

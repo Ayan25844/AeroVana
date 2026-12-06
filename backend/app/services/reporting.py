@@ -54,10 +54,17 @@ def build_division_report(
     for ev in all_evals:
         division = _resolve_division(ev, task_by_id)
         q_map = {q.id: q for q in ev.questions}
+        excluded_routers = {
+            m.model_id for m in ev.models if m.is_exploratory_router or m.model_id == "openrouter/free"
+        }
         for m in ev.models:
+            if m.model_id in excluded_routers:
+                continue
             model_names[m.model_id] = m.model_name
 
         for ans in ev.answers:
+            if ans.model_id in excluded_routers:
+                continue
             if ans.error_category is not None:
                 error_counts[ans.error_category] += 1
             if ans.score is None:

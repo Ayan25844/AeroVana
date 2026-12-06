@@ -94,7 +94,7 @@ def test_question_templates_and_iou_uncertainty_scoring() -> None:
 
 
 def test_manual_submission_and_three_division_reporting() -> None:
-    entity = _sample_boat_entity()
+    entity = _sample_boat_entity().model_copy(update={"ground_truth_verified": True})
     questions = QuestionGenerator().generate([entity], max_questions=5)
     tasks: list[VisualTask] = []
     evals: list[EvaluationResult] = []
@@ -110,6 +110,9 @@ def test_manual_submission_and_three_division_reporting() -> None:
             entities=[entity],
             questions=questions,
             division=div,  # type: ignore[arg-type]
+            annotation_verification_status="verified",
+            lifecycle_stage="benchmark_ready",
+            ground_truth_verified=True,
         )
         tasks.append(task)
 
@@ -140,6 +143,38 @@ def test_manual_submission_and_three_division_reporting() -> None:
 
     pdf_bytes = render_division_pdf(report)
     assert pdf_bytes.startswith(b"%PDF-1.4")
+
+
+def test_manual_submission_rejected_for_unverified_and_draft_tasks() -> None:
+    entity = _sample_boat_entity()
+    questions = QuestionGenerator().generate([entity], max_questions=5)
+    svc = EvaluationService()
+    responses = {q.id: q.reference_answer for q in questions}
+
+    unverified_task = VisualTask(
+        id="task_unverified_guard",
+        status="completed",
+        created_at="2026-12-06T00:00:00+00:00",
+        description="Unverified task",
+        config=SceneConfig(division="normal"),
+        entities=[entity],
+        questions=questions,
+        division="normal",
+        annotation_verification_status="pending_verification",
+        lifecycle_stage="annotation_pending",
+        ground_truth_verified=False,
+    )
+    with pytest.raises(ValueError, match="unverified"):
+        svc.evaluate_manual_submission(unverified_task, "model-a", "Model A", responses)
+
+    draft_task = unverified_task.model_copy(
+        update={
+            "id": "task_draft_guard",
+            "annotation_verification_status": "draft",
+        }
+    )
+    with pytest.raises(ValueError, match="unverified"):
+        svc.evaluate_manual_submission(draft_task, "model-a", "Model A", responses)
 
 
 def test_backgrounds_endpoint_lists_curated_catalog() -> None:

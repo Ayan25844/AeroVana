@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -8,8 +8,27 @@ from app.schemas.scene import Capability
 from app.schemas.task import ScoringMethod, TaskSummary, VisualQuestion
 
 
-RunStatus = Literal["queued", "running", "completed", "failed"]
-ProviderStatus = Literal["available", "unconfigured", "unavailable"]
+RunStatus = Literal["queued", "running", "completed", "partial", "failed"]
+ProviderStatus = Literal[
+    "integration_implemented",
+    "api_key_missing",
+    "api_key_configured_unverified",
+    "credentials_verified",
+    "image_inference_verified",
+    "temporarily_unavailable",
+    "unsupported_image_input",
+    "invalid_configuration",
+    "rate_limited",
+    "available",
+]
+ModelTier = Literal["frontier", "mid_tier", "lightweight"]
+FreeTierStatus = Literal[
+    "zero_cost_model",
+    "free_tier_account_access",
+    "trial_credits",
+    "paid_token_pricing",
+    "unknown_pricing",
+]
 PipelineStatus = Literal["operational", "degraded", "unavailable", "not_configured"]
 PipelineComponent = Literal[
     "scene_generation",
@@ -56,6 +75,15 @@ class ModelAnswer(BaseModel):
     execution_ms: Optional[int] = None
     error: Optional[str] = None
     error_category: Optional[ErrorCategory] = None
+    actual_model_id: Optional[str] = None
+    normalized_response: Optional[str] = None
+    conversion_metadata: Optional[dict[str, Any]] = None
+    finish_reason: Optional[str] = None
+    reasoning_config: Optional[dict[str, Any]] = None
+    token_usage: Optional[dict[str, int]] = None
+    original_dimensions: Optional[list[int]] = None
+    effective_dimensions: Optional[list[int]] = None
+    image_transformation: Optional[str] = None
 
 
 class ModelRunResult(BaseModel):
@@ -66,6 +94,19 @@ class ModelRunResult(BaseModel):
     execution_ms: Optional[int] = None
     error: Optional[str] = None
     accuracy_by_capability: dict[str, float] = Field(default_factory=dict)
+    provider: Optional[str] = None
+    actual_model_id: Optional[str] = None
+    is_mock: bool = False
+    is_exploratory_router: bool = False
+    rate_limited: bool = False
+    reasoning_config: Optional[dict[str, Any]] = None
+    total_tokens: Optional[int] = None
+    total_questions: int = 0
+    scored_questions: int = 0
+    correct_count: int = 0
+    incorrect_count: int = 0
+    format_error_count: int = 0
+    provider_error_count: int = 0
 
 
 class EvaluationResult(BaseModel):
@@ -144,6 +185,20 @@ class ModelProviderInfo(BaseModel):
     provider: str
     status: ProviderStatus
     status_message: Optional[str] = None
+    model_family: str = "unknown"
+    model_size: Optional[str] = None
+    tier: ModelTier = "mid_tier"
+    supports_image_input: bool = True
+    free_tier_status: FreeTierStatus = "unknown_pricing"
+    pricing_summary: Optional[str] = None
+    rate_limit_summary: Optional[str] = None
+    data_use_disclosure: Optional[str] = None
+    required_env_var: Optional[str] = None
+    docs_url: Optional[str] = None
+    is_mock: bool = False
+    is_exploratory_router: bool = False
+    is_restricted_legacy: bool = False
+    underlying_model: Optional[str] = None
 
 
 class PipelineStatusEntry(BaseModel):

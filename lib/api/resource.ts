@@ -5,5 +5,6 @@ export type Resource =
   | { kind: 'health' }
   | { kind: 'tasks' }
   | { kind: 'task'; id: string }
+  | { kind: 'task_evaluations'; id: string }
   | { kind: 'evaluation'; id: string }
   | { kind: 'analytics'; filters: AnalyticsFilters }

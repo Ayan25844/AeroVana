@@ -2,8 +2,9 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, BarChart3, Play } from 'lucide-react'
 import { DemoBanner, EmptyState, ErrorState, LoadingPanel, PageIntro } from '@/components/common/page-primitives'
+import { TaskWorkflowBar } from '@/components/common/task-workflow-bar'
 import { AnnotationEditor } from '@/components/task-detail/annotation-editor'
 import { GroundTruthInspector } from '@/components/task-detail/ground-truth-inspector'
 import { SceneInfoPanel } from '@/components/task-detail/scene-info-panel'
@@ -74,21 +75,49 @@ interface TaskDetailContentProps {
 }
 
 function TaskDetailContent({ task, source, selectedEntityId, onSelectEntity, onRevalidated }: TaskDetailContentProps) {
+  const isBenchmarkReady = Boolean(task.ground_truth_verified && task.questions.length > 0)
+  const encodedId = encodeURIComponent(task.id)
+
   return (
     <>
       <PageIntro
         source={source}
         description={task.description}
         actions={
-          <Button variant="outline" size="sm" render={<Link href="/tasks" />}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" render={<Link href="/tasks" />}>
               <ArrowLeft aria-hidden className="size-4" />
               All tasks
             </Button>
+            {isBenchmarkReady && (
+              <Button size="sm" render={<Link href={`/evaluate?taskId=${encodedId}`} />}>
+                <Play aria-hidden className="size-4" />
+                Evaluate models
+              </Button>
+            )}
+            <Button variant="outline" size="sm" render={<Link href={`/tasks/${encodedId}/analytics`} />}>
+              <BarChart3 aria-hidden className="size-4" />
+              Task analytics
+            </Button>
+          </div>
         }
       />
       <DemoBanner source={source} />
+      <TaskWorkflowBar taskId={task.id} activeStep="annotate" isBenchmarkReady={isBenchmarkReady} />
 
       <p className="mb-6 font-mono text-sm text-primary">{task.id}</p>
+
+      {task.lifecycle_stage === 'annotation_pending' && !task.ground_truth_verified && (
+        <div
+          role="status"
+          className="mb-6 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-foreground"
+        >
+          <span className="font-semibold text-warning">Awaiting annotation verification. </span>
+          {task.ai_proposals && task.ai_proposals.detections.length > 0
+            ? `${task.ai_proposals.detections.length} unverified AI bounding-box proposal(s) are loaded in the Annotation Review editor below. Review, edit, and approve them to generate benchmark questions.`
+            : 'Use the Annotation Review editor below to generate AI bounding-box proposals or draw boxes manually, then approve ground truth to generate questions.'}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
         <div className="xl:col-span-3">
@@ -145,7 +174,12 @@ function TaskDetailContent({ task, source, selectedEntityId, onSelectEntity, onR
 
       <div className="mt-6 flex flex-col gap-6">
         {source === 'live' && (
-          <AnnotationEditor task={task} onVerified={onRevalidated} />
+          <AnnotationEditor
+            task={task}
+            selectedEntityId={selectedEntityId}
+            onSelectEntity={onSelectEntity}
+            onVerified={onRevalidated}
+          />
         )}
         <GroundTruthInspector
           entities={task.entities}

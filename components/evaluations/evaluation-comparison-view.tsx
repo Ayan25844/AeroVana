@@ -134,6 +134,38 @@ function ComparisonContent({ result, source }: { result: EvaluationResult; sourc
                   </TableRow>
                 ))}
                 <TableRow className="border-border">
+                  <TableCell className="font-medium">Scored coverage</TableCell>
+                  {result.models.map((model) => {
+                    const hasRecorded = (model.total_questions ?? 0) > 0
+                    const modelAns = result.answers.filter((a) => a.model_id === model.model_id)
+                    const total = hasRecorded ? (model.total_questions ?? 0) : result.questions.length
+                    const scored = hasRecorded
+                      ? (model.scored_questions ?? 0)
+                      : modelAns.filter((a) => a.score !== null && a.score !== undefined).length
+                    const correct = hasRecorded
+                      ? (model.correct_count ?? 0)
+                      : modelAns.filter((a) => a.is_correct === true).length
+                    const incorrect = hasRecorded
+                      ? (model.incorrect_count ?? 0)
+                      : modelAns.filter((a) => a.is_correct === false && a.error_category !== 'provider_error').length
+                    const fmtErr = hasRecorded
+                      ? (model.format_error_count ?? 0)
+                      : modelAns.filter((a) => a.error_category === 'format_error').length
+                    const apiErr = hasRecorded
+                      ? (model.provider_error_count ?? 0)
+                      : modelAns.filter(
+                          (a) => a.evaluation_status === 'error' || a.evaluation_status === 'provider_unavailable',
+                        ).length
+                    return (
+                      <TableCell key={model.model_id} className="text-right font-mono text-xs tabular-nums">
+                        {total > 0
+                          ? `${scored}/${total} (${correct}✓ · ${incorrect}✗ · ${fmtErr} fmt · ${apiErr} api)`
+                          : 'Coverage unavailable'}
+                      </TableCell>
+                    )
+                  })}
+                </TableRow>
+                <TableRow className="border-border">
                   <TableCell className="font-medium">Execution time</TableCell>
                   {result.models.map((model) => (
                     <TableCell key={model.model_id} className="text-right font-mono text-xs tabular-nums">
