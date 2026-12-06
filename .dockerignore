@@ -1,0 +1,16 @@
+.git
+.env
+.next
+node_modules
+backend/.env
+backend/.env.docker
+backend/.venv
+backend/.pytest_cache
+backend/.pytest_tmp
+backend/data/aerovana.sqlite3
+backend/data/generated
+backend/data/annotation_proposals
+backend/data/datasets/raw
+backend/data/datasets/extracted
+**/__pycache__
+**/*.pyc

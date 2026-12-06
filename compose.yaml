@@ -1,0 +1,73 @@
+services:
+  dataset-seed:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: aerovana-backend
+    command:
+      [
+        "sh",
+        "-c",
+        "mkdir -p /target/datasets/curated && cp -a -n /app/backend/data/datasets/curated/. /target/datasets/curated/",
+      ]
+    volumes:
+      - aerovana_compose_data:/target
+    restart: "no"
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: aerovana-backend
+    depends_on:
+      dataset-seed:
+        condition: service_completed_successfully
+    ports:
+      - "8000:8000"
+    environment:
+      AEROVANA_ENV: development
+      AEROVANA_HOST: 0.0.0.0
+      AEROVANA_PORT: "8000"
+      AEROVANA_PUBLIC_BASE_URL: http://localhost:8000
+      AEROVANA_DATA_DIR: data
+      AEROVANA_GENERATED_DIR: data/generated
+      AEROVANA_DATASETS_DIR: data/datasets
+      AEROVANA_CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      AEROVANA_FREE_ONLY_EVALUATION: "true"
+    env_file:
+      - path: backend/.env.docker
+        required: false
+    volumes:
+      - aerovana_compose_data:/app/backend/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=5)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        NEXT_PUBLIC_API_BASE_URL: http://localhost:8000/api/v1
+        NEXT_PUBLIC_APP_VERSION: 0.1.0
+        NEXT_PUBLIC_APP_ENV_LABEL: Docker
+    image: aerovana-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  aerovana_compose_data:
