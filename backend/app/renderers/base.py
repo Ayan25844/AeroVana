@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Optional, Protocol
 
 from PIL import Image
 
 from app.schemas.scene import SceneConfig
+
+if TYPE_CHECKING:
+    from app.datasets.background_selector import SelectedBackground
 
 
 @dataclass
@@ -45,6 +48,11 @@ class PlannedScene:
     water_polygons: list[list[tuple[int, int]]]
     objects: list[PlannedObject]
     description: str
+    selected_background: Optional[SelectedBackground] = None
+
+    @property
+    def is_background_selection_only(self) -> bool:
+        return self.selected_background is not None and len(self.objects) == 0
 
 
 class SceneRenderer(Protocol):

@@ -1,8 +1,10 @@
 'use client'
 
+import { useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Dices, Loader2, Sparkles } from 'lucide-react'
+import { Dices, Loader2, Sparkles, Wand2 } from 'lucide-react'
 import { Controller, useForm } from 'react-hook-form'
+import { api } from '@/lib/api/client'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -18,8 +20,22 @@ import {
   WEATHER_LABELS,
 } from '@/lib/labels'
 import { SCENE_FORM_DEFAULTS, sceneFormSchema, toSceneConfig, type SceneFormValues } from '@/lib/schemas'
-import type { SceneConfig } from '@/lib/types'
-import { CAMERA_PERSPECTIVES, CAPABILITIES, DIFFICULTIES, ENVIRONMENTS, FLOOD_SEVERITIES, WEATHER_CONDITIONS } from '@/lib/types'
+import type { BenchmarkDivision, NLPSceneSpecification, SceneConfig } from '@/lib/types'
+import {
+  BENCHMARK_DIVISIONS,
+  CAMERA_PERSPECTIVES,
+  CAPABILITIES,
+  DIFFICULTIES,
+  ENVIRONMENTS,
+  FLOOD_SEVERITIES,
+  WEATHER_CONDITIONS,
+} from '@/lib/types'
+
+const DIVISION_LABELS: Record<BenchmarkDivision, string> = {
+  normal: 'Normal (Clear baseline)',
+  moderate: 'Moderate (Partial occlusion, mild haze/blur)',
+  difficult: 'Difficult (Small target, heavy occlusion, noise/haze)',
+}
 
 interface SceneConfigFormProps {
   disabled: boolean
@@ -37,9 +53,44 @@ export function SceneConfigForm({ disabled, onSubmit }: SceneConfigFormProps) {
     resolver: zodResolver(sceneFormSchema),
     defaultValues: SCENE_FORM_DEFAULTS,
   })
-  const { control, register, handleSubmit, setValue, formState } = form
+  const { control, register, handleSubmit, setValue, watch, formState } = form
+  const currentDivision = watch('division')
 
-  const submit = handleSubmit((values) => onSubmit(toSceneConfig(values)))
+  const [nlpText, setNlpText] = useState('')
+  const [nlpSpec, setNlpSpec] = useState<NLPSceneSpecification | null>(null)
+  const [nlpLoading, setNlpLoading] = useState(false)
+  const [nlpError, setNlpError] = useState<string | null>(null)
+
+  const handleParseNlp = async () => {
+    if (nlpText.trim().length < 5) {
+      setNlpError('Enter a natural-language flood-rescue description (at least 5 characters).')
+      return
+    }
+    setNlpError(null)
+    setNlpLoading(true)
+    try {
+      const parsed = await api.parseNlpScene(nlpText.trim(), currentDivision)
+      setNlpSpec(parsed)
+      if (parsed.environment.setting === 'urban') setValue('environment', 'urban_settlement')
+      else if (parsed.environment.setting === 'rural') setValue('environment', 'rural_village')
+      if (parsed.environment.weather !== 'unknown') setValue('weather', parsed.environment.weather)
+      if (parsed.environment.camera_perspective !== 'unknown') {
+        setValue('camera_perspective', parsed.environment.camera_perspective)
+      }
+      setValue('division', parsed.division)
+    } catch (err) {
+      setNlpError(err instanceof Error ? err.message : 'Failed to parse description.')
+    } finally {
+      setNlpLoading(false)
+    }
+  }
+
+  const submit = handleSubmit((values) =>
+    onSubmit({
+      ...toSceneConfig(values),
+      nlp_spec: nlpSpec,
+    }),
+  )
 
   return (
     <Card className="border-border bg-card">
@@ -49,6 +100,141 @@ export function SceneConfigForm({ disabled, onSubmit }: SceneConfigFormProps) {
       </CardHeader>
       <CardContent>
         <form onSubmit={submit} noValidate className="flex flex-col gap-8" aria-describedby="generate-form-note">
+          <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/20 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="nlp-scene-input" className="text-sm font-medium">
+                Natural-language scene description (Gemini NLP)
+              </Label>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={disabled || nlpLoading}
+                onClick={() => void handleParseNlp()}
+              >
+                {nlpLoading ? <Loader2 aria-hidden className="size-3.5 animate-spin" /> : <Wand2 aria-hidden className="size-3.5" />}
+                {nlpLoading ? 'Interpreting…' : 'Interpret with NLP'}
+              </Button>
+            </div>
+            <Textarea
+              id="nlp-scene-input"
+              rows={3}
+              placeholder="e.g. Generate a rural flood-rescue scene with two people stranded on the roof of a partially submerged house and a dog beside them. A rescue boat is approaching from the left."
+              value={nlpText}
+              onChange={(e) => setNlpText(e.target.value)}
+              disabled={disabled || nlpLoading}
+            />
+            {nlpError && (
+              <p role="alert" className="text-xs text-destructive">
+                {nlpError}
+              </p>
+            )}
+            {nlpSpec && (
+              <div className="mt-2 flex flex-col gap-3 rounded border border-border bg-card p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground">
+                    Interpreted Scene Specification ({nlpSpec.parser_model})
+                  </span>
+                  <span className="font-mono text-muted-foreground">
+                    {nlpSpec.entities.length} entity group(s) · {nlpSpec.division}
+                  </span>
+                </div>
+                {nlpSpec.conflicts.length > 0 && (
+                  <p className="text-destructive">Conflicts: {nlpSpec.conflicts.join('; ')}</p>
+                )}
+                {nlpSpec.ambiguities.length > 0 && (
+                  <p className="text-amber-500">Ambiguities: {nlpSpec.ambiguities.join('; ')}</p>
+                )}
+                <div className="flex flex-col gap-2">
+                  {nlpSpec.entities.map((ent, idx) => (
+                    <div key={`${ent.instance_id}-${idx}`} className="grid grid-cols-1 gap-2 rounded border border-border/70 p-2 sm:grid-cols-4">
+                      <SelectField
+                        id={`nlp-cls-${idx}`}
+                        value={ent.entity_class}
+                        onValueChange={(val) =>
+                          setNlpSpec((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  entities: prev.entities.map((e, i) =>
+                                    i === idx ? { ...e, entity_class: val as typeof ent.entity_class } : e,
+                                  ),
+                                }
+                              : prev,
+                          )
+                        }
+                        options={[
+                          { value: 'human', label: 'Human' },
+                          { value: 'animal', label: 'Animal' },
+                          { value: 'rescue_vessel', label: 'Rescue vessel' },
+                          { value: 'rescue_vehicle', label: 'Rescue vehicle' },
+                        ]}
+                      />
+                      <Input
+                        type="number"
+                        min={1}
+                        max={20}
+                        value={ent.quantity}
+                        aria-label="Entity quantity"
+                        onChange={(e) => {
+                          const qty = Math.max(1, Number(e.target.value) || 1)
+                          setNlpSpec((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  entities: prev.entities.map((item, i) =>
+                                    i === idx ? { ...item, quantity: qty } : item,
+                                  ),
+                                }
+                              : prev,
+                          )
+                        }}
+                      />
+                      <Input
+                        value={ent.situation}
+                        aria-label="Entity situation"
+                        onChange={(e) =>
+                          setNlpSpec((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  entities: prev.entities.map((item, i) =>
+                                    i === idx ? { ...item, situation: e.target.value } : item,
+                                  ),
+                                }
+                              : prev,
+                          )
+                        }
+                      />
+                      <SelectField
+                        id={`nlp-occ-${idx}`}
+                        value={ent.occlusion}
+                        onValueChange={(val) =>
+                          setNlpSpec((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  entities: prev.entities.map((item, i) =>
+                                    i === idx ? { ...item, occlusion: val as typeof ent.occlusion } : item,
+                                  ),
+                                }
+                              : prev,
+                          )
+                        }
+                        options={[
+                          { value: 'none', label: 'Occlusion: None' },
+                          { value: 'partial', label: 'Occlusion: Partial' },
+                          { value: 'heavy', label: 'Occlusion: Heavy' },
+                          { value: 'uncertain', label: 'Occlusion: Uncertain' },
+                        ]}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
           <fieldset disabled={disabled} className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <legend className="sr-only">Scene setting</legend>
             <FormField label="Environment" htmlFor="environment">
@@ -187,6 +373,25 @@ export function SceneConfigForm({ disabled, onSubmit }: SceneConfigFormProps) {
                 </Button>
               </div>
             </FormField>
+
+            <FormField label="Benchmark division" htmlFor="division">
+              <Controller
+                control={control}
+                name="division"
+                render={({ field }) => (
+                  <SelectField
+                    id="division"
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    options={optionsFrom(BENCHMARK_DIVISIONS, DIVISION_LABELS)}
+                  />
+                )}
+              />
+            </FormField>
+
+            <div className="md:col-span-2 rounded-md border border-border bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
+              Curated AIFloodSense background selection is automatic and deterministic from the seed. Photorealistic scene generation uses <span className="font-mono text-foreground">agnes-image-2.5-flash</span> and requires independent annotation verification before definitive scoring.
+            </div>
           </fieldset>
 
           <div className="flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">

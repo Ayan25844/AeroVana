@@ -2,11 +2,16 @@ import { API_BASE_URL } from '@/lib/config'
 import type {
   AnalyticsFilters,
   AnalyticsSummary,
+  BackgroundCatalogItem,
+  DivisionComparisonReport,
   EvaluationRequest,
   EvaluationResult,
   HealthResponse,
+  ManualEvaluationRequest,
+  NLPSceneSpecification,
   SceneConfig,
   TaskSummary,
+  VerifyTaskAnnotationsRequest,
   VisualTask,
 } from '@/lib/types'
 
@@ -91,7 +96,21 @@ function withQuery(path: string, params: Record<string, string | number | null |
 }
 
 export const api = {
-  health: () => request<HealthResponse>('/health', { timeoutMs: 4_000 }),
+  health: () => request<HealthResponse>('/health', { timeoutMs: 8_000 }),
+
+  parseNlpScene: (description: string, division?: string | null) =>
+    request<NLPSceneSpecification>('/tasks/parse-nlp', {
+      method: 'POST',
+      body: { description, division: division ?? null },
+      timeoutMs: 30_000,
+    }),
+
+  verifyTaskAnnotations: (taskId: string, body: VerifyTaskAnnotationsRequest) =>
+    request<VisualTask>(`/tasks/${encodeURIComponent(taskId)}/annotations`, {
+      method: 'POST',
+      body,
+      timeoutMs: SUBMISSION_TIMEOUT_MS,
+    }),
 
   generateTask: (config: SceneConfig) =>
     request<VisualTask>('/tasks/generate', { method: 'POST', body: config, timeoutMs: SUBMISSION_TIMEOUT_MS }),
@@ -109,8 +128,22 @@ export const api = {
   runEvaluation: (body: EvaluationRequest) =>
     request<EvaluationResult>('/evaluations/run', { method: 'POST', body, timeoutMs: SUBMISSION_TIMEOUT_MS }),
 
+  submitManualEvaluation: (body: ManualEvaluationRequest) =>
+    request<EvaluationResult>('/evaluations/manual', { method: 'POST', body, timeoutMs: SUBMISSION_TIMEOUT_MS }),
+
   getEvaluation: (evaluationId: string) =>
     request<EvaluationResult>(`/evaluations/${encodeURIComponent(evaluationId)}`),
+
+  listBackgrounds: () => request<BackgroundCatalogItem[]>('/backgrounds'),
+
+  backgroundImageUrl: (backgroundId: string) =>
+    `${API_BASE_URL}/backgrounds/${encodeURIComponent(backgroundId)}/image`,
+
+  divisionComparison: () => request<DivisionComparisonReport>('/analytics/divisions'),
+
+  divisionReportCsvUrl: () => `${API_BASE_URL}/analytics/report.csv`,
+
+  divisionReportPdfUrl: () => `${API_BASE_URL}/analytics/report.pdf`,
 
   analyticsSummary: (filters: AnalyticsFilters) =>
     request<AnalyticsSummary>(

@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     aerovana_sqlite_path: Optional[str] = Field(
         default=None, alias="AEROVANA_SQLITE_PATH"
     )
+    aerovana_datasets_dir: str = Field(
+        default="data/datasets", alias="AEROVANA_DATASETS_DIR"
+    )
 
     @field_validator("aerovana_env")
     @classmethod
@@ -73,7 +76,29 @@ class Settings(BaseSettings):
 
     gemini_api_key: Optional[str] = Field(default=None, alias="GEMINI_API_KEY")
     aerovana_gemini_model: str = Field(
-        default="gemini-2.5-flash", alias="AEROVANA_GEMINI_MODEL"
+        default="gemini-3.5-flash-lite", alias="AEROVANA_GEMINI_MODEL"
+    )
+
+    cloudflare_account_id: Optional[str] = Field(
+        default=None, alias="CLOUDFLARE_ACCOUNT_ID"
+    )
+    cloudflare_api_token: Optional[str] = Field(
+        default=None, alias="CLOUDFLARE_API_TOKEN"
+    )
+    cloudflare_flux_model: str = Field(
+        default="@cf/black-forest-labs/flux-2-klein-4b",
+        alias="CLOUDFLARE_FLUX_MODEL",
+    )
+    cloudflare_timeout_seconds: float = Field(
+        default=120.0, alias="CLOUDFLARE_TIMEOUT_SECONDS"
+    )
+
+    agnes_api_key: Optional[str] = Field(default=None, alias="AGNES_API_KEY")
+    agnes_image_model: str = Field(
+        default="agnes-image-2.5-flash", alias="AGNES_IMAGE_MODEL"
+    )
+    agnes_timeout_seconds: float = Field(
+        default=180.0, alias="AGNES_TIMEOUT_SECONDS"
     )
 
     image_width: int = 1024
@@ -92,6 +117,10 @@ class Settings(BaseSettings):
     @property
     def generated_dir(self) -> Path:
         return self.resolve_path(self.aerovana_generated_dir)
+
+    @property
+    def datasets_dir(self) -> Path:
+        return self.resolve_path(self.aerovana_datasets_dir)
 
     @property
     def is_production(self) -> bool:
@@ -167,7 +196,7 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> list[str]:
         return [
-            origin.strip()
+            origin.strip().rstrip("/")
             for origin in self.aerovana_cors_origins.split(",")
             if origin.strip()
         ]

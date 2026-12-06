@@ -9,6 +9,10 @@ Synthetic Visual Task & Evaluation Engine for aerial and drone-view flood-rescue
 - **Environment Modes (`AEROVANA_ENV`)**:
   - **`development` (default)**: Local SQLite (`backend/data/aerovana.sqlite3`) + local PNGs (`backend/data/generated/` served at `/generated/{task_id}.png`). Works completely offline without Supabase or PostgreSQL credentials.
   - **`production`**: Supabase PostgreSQL (`DATABASE_URL`) + Supabase Storage (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`). Fails fast if required production variables are missing.
+- **Scene & Benchmark Pipeline**:
+  - Procedural Pillow renderer, curated flood-background compositing (`backend/app/datasets/`), and optional Agnes Image 2.5 Flash / Cloudflare FLUX.2 image providers
+  - Three-division benchmarking (`normal`, `moderate`, `difficult`) with deterministic difficulty transforms
+  - Optional Gemini NLP scene parsing (`/api/v1/tasks/parse-nlp`), human annotation verification, manual external-model evaluation, and CSV/PDF division reports
 
 ## Quick Start (Local Development)
 
@@ -16,7 +20,7 @@ Synthetic Visual Task & Evaluation Engine for aerial and drone-view flood-rescue
 
 See [backend/README.md](backend/README.md) for full setup details.
 
-1. Copy `backend/.env.example` to `backend/.env` (`AEROVANA_ENV=development` is the default):
+1. Copy `backend/.env.example` to `backend/.env` (`AEROVANA_ENV=development` is the default; optional AI provider keys like `GEMINI_API_KEY`, `AGNES_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` can also be configured):
    ```powershell
    cd backend
    copy .env.example .env

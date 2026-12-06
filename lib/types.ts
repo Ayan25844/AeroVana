@@ -21,6 +21,8 @@ export const CAPABILITIES = [
   'mixed',
 ] as const
 export const DIFFICULTIES = ['easy', 'medium', 'hard', 'expert'] as const
+export const BENCHMARK_DIVISIONS = ['normal', 'moderate', 'difficult'] as const
+export type BenchmarkDivision = (typeof BENCHMARK_DIVISIONS)[number]
 export const VALIDATION_STATUSES = ['passed', 'warning', 'failed', 'pending'] as const
 export const TASK_STATUSES = ['queued', 'generating', 'completed', 'failed'] as const
 export const GENERATION_STAGES = [
@@ -75,6 +77,62 @@ export type ProviderStatus = (typeof PROVIDER_STATUSES)[number]
 export type PipelineStatus = (typeof PIPELINE_STATUSES)[number]
 export type PipelineComponent = (typeof PIPELINE_COMPONENTS)[number]
 
+export interface NLPSceneEntity {
+  instance_id: string
+  entity_class: 'human' | 'animal' | 'rescue_vessel' | 'rescue_vehicle'
+  subtype: string | null
+  quantity: number
+  situation: string
+  location_in_scene: string
+  visibility: 'visible' | 'partially_visible' | 'submerged' | 'uncertain'
+  occlusion: 'none' | 'partial' | 'heavy' | 'uncertain'
+  occluded_by: string | null
+  submersion: 'none' | 'partial' | 'full' | 'uncertain'
+}
+
+export interface NLPSpatialRelationship {
+  source_id: string
+  relation: 'beside' | 'near' | 'behind' | 'on_top_of' | 'inside' | 'partially_hidden_by' | 'approaching' | 'moving_away_from'
+  target: string
+}
+
+export interface NLPEnvironmentSpec {
+  setting: 'rural' | 'urban' | 'mixed' | 'unknown'
+  landscape_features: string[]
+  floodwater_appearance: string
+  weather: 'clear' | 'overcast' | 'heavy_rainfall' | 'fog' | 'unknown'
+  vegetation_present: boolean | null
+  debris_present: boolean | null
+  camera_perspective: 'aerial_drone' | 'high_angle_drone' | 'oblique_aerial' | 'unknown'
+}
+
+export interface NLPSceneSpecification {
+  raw_description: string
+  entities: NLPSceneEntity[]
+  spatial_relationships: NLPSpatialRelationship[]
+  environment: NLPEnvironmentSpec
+  division: BenchmarkDivision
+  conflicts: string[]
+  ambiguities: string[]
+  parser_provider: string
+  parser_model: string
+}
+
+export interface VerifiedObjectInput {
+  object_class: string
+  bounding_box: BoundingBox
+  visibility: EntityVisibility
+  occlusion: OcclusionLevel
+  visibility_ratio?: number | null
+  situation?: string | null
+}
+
+export interface VerifyTaskAnnotationsRequest {
+  status: 'verified' | 'no_target_visible'
+  entities: VerifiedObjectInput[]
+  notes?: string | null
+}
+
 export interface SceneConfig {
   environment: Environment
   flood_severity: FloodSeverity
@@ -84,6 +142,59 @@ export interface SceneConfig {
   difficulty: Difficulty
   additional_instructions: string | null
   seed: number | null
+  use_real_background?: boolean
+  background_id?: string | null
+  division?: BenchmarkDivision | null
+  nlp_spec?: NLPSceneSpecification | null
+}
+
+export interface BackgroundCatalogItem {
+  background_id: string
+  source_dataset: string
+  original_filename: string
+  width: number
+  height: number
+  flood_pixel_ratio: number | null
+  environment_type: string
+  environment_suggestion: string | null
+  camera_view: string
+  camera_view_suggestion: string | null
+  human_review_status: string
+  compositing_approved: boolean
+  review_notes: string | null
+}
+
+export interface ManualEvaluationRequest {
+  task_id: string
+  model_id: string
+  model_name: string
+  provider_label?: string
+  responses: Record<string, string>
+}
+
+export interface DivisionComparisonRow {
+  model_id: string
+  model_name: string
+  normal_accuracy: number | null
+  moderate_accuracy: number | null
+  difficult_accuracy: number | null
+  overall_accuracy: number | null
+  detection_accuracy: number | null
+  counting_accuracy: number | null
+  localization_accuracy: number | null
+  occlusion_accuracy: number | null
+  performance_degradation: number | null
+  sample_count: number
+  rank: number | null
+}
+
+export interface DivisionComparisonReport {
+  generated_at: string
+  strongest_difficult_model_id: string | null
+  strongest_difficult_model_name: string | null
+  is_demo_data: boolean
+  rows: DivisionComparisonRow[]
+  error_breakdown: { category: ErrorCategory; count: number }[]
 }
 
 /** Pixel coordinates in the source image's own coordinate space. */
@@ -150,6 +261,15 @@ export interface VisualTask {
   entities: SceneEntity[]
   questions: VisualQuestion[]
   validation: ValidationReport | null
+  division?: BenchmarkDivision | null
+  source_background_id?: string | null
+  source_background_metadata?: Record<string, unknown> | null
+  image_generation_provider?: string | null
+  image_generation_status?: string | null
+  annotation_verification_status?: 'pending_verification' | 'verified' | 'no_target_visible'
+  lifecycle_stage?: string | null
+  nlp_spec?: NLPSceneSpecification | null
+  ground_truth_verified?: boolean
 }
 
 export interface TaskSummary {

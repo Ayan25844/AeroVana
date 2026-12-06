@@ -91,6 +91,31 @@ class QuestionGenerator:
                     question_text="How many rescue boats are visible in the flooded area?",
                 )
             )
+            if not people and not roads:
+                candidates.extend(
+                    [
+                        _CandidateQuestion(
+                            template_key="rescue_boat_present",
+                            capability="object_counting",
+                            question_text="Is there a visible rescue boat in the flooded scene?",
+                        ),
+                        _CandidateQuestion(
+                            template_key="locate_rescue_boat",
+                            capability="spatial_reasoning",
+                            question_text="Provide the normalized bounding box {x, y, width, height} of the visible rescue boat.",
+                        ),
+                        _CandidateQuestion(
+                            template_key="rescue_boat_occluded",
+                            capability="occlusion_visibility",
+                            question_text="Is the visible rescue boat partially submerged or occluded?",
+                        ),
+                        _CandidateQuestion(
+                            template_key="rescue_boat_visibility_level",
+                            capability="occlusion_visibility",
+                            question_text="What is the visibility status of the rescue boat (visible, partially_visible, or submerged)?",
+                        ),
+                    ]
+                )
 
         # 2. Spatial reasoning
         if people and buildings:
@@ -148,5 +173,65 @@ class QuestionGenerator:
                     target_ids=[closest.id, boat.id],
                 )
             )
+
+        # 6. Generic multi-entity verified annotations (human, animal, rescue_vessel, rescue_vehicle)
+        generic_classes = ("human", "animal", "rescue_vessel", "rescue_vehicle")
+        generic_entities = [
+            e for e in entities
+            if e.object_class in generic_classes and e.visibility != "submerged"
+        ]
+        if generic_entities:
+            present_classes = sorted({e.object_class for e in generic_entities})
+            for cls_name in present_classes:
+                label = cls_name.replace("_", " ")
+                candidates.append(
+                    _CandidateQuestion(
+                        template_key="count_entity_class",
+                        capability="object_counting",
+                        question_text=f"How many visible {label} instances are in this flood scene?",
+                        target_ids=[cls_name],
+                    )
+                )
+                candidates.append(
+                    _CandidateQuestion(
+                        template_key="entity_class_present",
+                        capability="object_counting",
+                        question_text=f"Is there at least one visible {label} in the scene?",
+                        target_ids=[cls_name],
+                    )
+                )
+            primary = generic_entities[0]
+            candidates.append(
+                _CandidateQuestion(
+                    template_key="locate_entity",
+                    capability="spatial_reasoning",
+                    question_text=f"Provide the normalized bounding box {{x, y, width, height}} of {primary.id} ({primary.object_class.replace('_', ' ')}).",
+                    target_ids=[primary.id],
+                )
+            )
+            candidates.append(
+                _CandidateQuestion(
+                    template_key="entity_occluded",
+                    capability="occlusion_visibility",
+                    question_text=f"Is {primary.id} ({primary.object_class.replace('_', ' ')}) partially occluded or submerged?",
+                    target_ids=[primary.id],
+                )
+            )
+            candidates.append(
+                _CandidateQuestion(
+                    template_key="entity_visibility_level",
+                    capability="occlusion_visibility",
+                    question_text=f"What is the visibility status of {primary.id} (visible, partially_visible, or submerged)?",
+                    target_ids=[primary.id],
+                )
+            )
+            if len(generic_entities) > 1:
+                candidates.append(
+                    _CandidateQuestion(
+                        template_key="total_rescue_targets",
+                        capability="cross_object_reasoning",
+                        question_text="How many total visible humans, animals, rescue vessels, and vehicles are present in the scene?",
+                    )
+                )
 
         return candidates

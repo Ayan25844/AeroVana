@@ -33,6 +33,9 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         "SUPABASE_URL",
         "SUPABASE_SERVICE_ROLE_KEY",
         "GEMINI_API_KEY",
+        "AGNES_API_KEY",
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
     ):
         monkeypatch.setenv(secret_var, "")
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass
 
@@ -158,6 +159,148 @@ class ReferenceAnswerEngine:
                 answer_type="categorical",
                 evidence_entity_ids=[closest.id, boat.id],
                 scoring_method="normalized_text",
+            )
+
+        if template_key == "rescue_boat_present":
+            boats = [
+                e for e in entities
+                if e.object_class == "rescue_boat" and e.visibility in ("visible", "partially_visible")
+            ]
+            is_present = len(boats) > 0
+            return ComputedAnswer(
+                canonical_answer="true" if is_present else "false",
+                human_readable_answer="Yes, a rescue boat is visible" if is_present else "No rescue boat is visible",
+                answer_type="boolean",
+                evidence_entity_ids=[b.id for b in boats],
+                scoring_method="exact_match",
+            )
+
+        if template_key == "rescue_boat_occluded":
+            boats = [e for e in entities if e.object_class == "rescue_boat" and e.visibility != "submerged"]
+            occluded = [b for b in boats if b.occlusion in ("partial", "heavy") or b.visibility == "partially_visible"]
+            is_occluded = len(occluded) > 0
+            return ComputedAnswer(
+                canonical_answer="true" if is_occluded else "false",
+                human_readable_answer="Yes, the rescue boat is partially submerged or occluded" if is_occluded else "No, the rescue boat is unoccluded",
+                answer_type="boolean",
+                evidence_entity_ids=[b.id for b in (occluded or boats)],
+                scoring_method="exact_match",
+            )
+
+        if template_key == "rescue_boat_visibility_level":
+            boats = [e for e in entities if e.object_class == "rescue_boat"]
+            if not boats:
+                raise ValueError("rescue_boat_visibility_level requires at least one rescue_boat")
+            boat = boats[0]
+            return ComputedAnswer(
+                canonical_answer=boat.visibility,
+                human_readable_answer=f"Rescue boat visibility is {boat.visibility}",
+                answer_type="categorical",
+                evidence_entity_ids=[boat.id],
+                scoring_method="normalized_text",
+            )
+
+        if template_key == "locate_rescue_boat":
+            boats = [e for e in entities if e.object_class == "rescue_boat" and e.visibility != "submerged"]
+            if not boats:
+                raise ValueError("locate_rescue_boat requires a visible rescue_boat")
+            boat = boats[0]
+            nb = boat.normalized_bounding_box
+            bbox_json = json.dumps(
+                {"x": nb.x, "y": nb.y, "width": nb.width, "height": nb.height}
+            )
+            return ComputedAnswer(
+                canonical_answer=bbox_json,
+                human_readable_answer=f"Normalized bounding box ({nb.x}, {nb.y}, {nb.width}, {nb.height})",
+                answer_type="spatial_relation",
+                evidence_entity_ids=[boat.id],
+                scoring_method="normalized_text",
+            )
+
+        if template_key == "count_entity_class":
+            if not target_ids:
+                raise ValueError("count_entity_class requires [object_class]")
+            cls_name = target_ids[0]
+            matches = [
+                e for e in entities
+                if e.object_class == cls_name and e.visibility != "submerged"
+            ]
+            count = len(matches)
+            return ComputedAnswer(
+                canonical_answer=str(count),
+                human_readable_answer=f"{count} visible {cls_name.replace('_', ' ')}",
+                answer_type="count",
+                evidence_entity_ids=[m.id for m in matches],
+                scoring_method="exact_match",
+            )
+
+        if template_key == "entity_class_present":
+            if not target_ids:
+                raise ValueError("entity_class_present requires [object_class]")
+            cls_name = target_ids[0]
+            matches = [
+                e for e in entities
+                if e.object_class == cls_name and e.visibility != "submerged"
+            ]
+            is_present = len(matches) > 0
+            return ComputedAnswer(
+                canonical_answer="true" if is_present else "false",
+                human_readable_answer=f"Yes, {cls_name.replace('_', ' ')} visible" if is_present else f"No {cls_name.replace('_', ' ')} visible",
+                answer_type="boolean",
+                evidence_entity_ids=[m.id for m in matches],
+                scoring_method="exact_match",
+            )
+
+        if template_key == "locate_entity":
+            if not target_ids:
+                raise ValueError("locate_entity requires [entity_id]")
+            ent = by_id[target_ids[0]]
+            nb = ent.normalized_bounding_box
+            return ComputedAnswer(
+                canonical_answer=json.dumps({"x": nb.x, "y": nb.y, "width": nb.width, "height": nb.height}),
+                human_readable_answer=f"Normalized bounding box ({nb.x}, {nb.y}, {nb.width}, {nb.height})",
+                answer_type="spatial_relation",
+                evidence_entity_ids=[ent.id],
+                scoring_method="normalized_text",
+            )
+
+        if template_key == "entity_occluded":
+            if not target_ids:
+                raise ValueError("entity_occluded requires [entity_id]")
+            ent = by_id[target_ids[0]]
+            is_occ = ent.occlusion in ("partial", "heavy") or ent.visibility == "partially_visible"
+            return ComputedAnswer(
+                canonical_answer="true" if is_occ else "false",
+                human_readable_answer="Yes, partially occluded or submerged" if is_occ else "No, unoccluded",
+                answer_type="boolean",
+                evidence_entity_ids=[ent.id],
+                scoring_method="exact_match",
+            )
+
+        if template_key == "entity_visibility_level":
+            if not target_ids:
+                raise ValueError("entity_visibility_level requires [entity_id]")
+            ent = by_id[target_ids[0]]
+            return ComputedAnswer(
+                canonical_answer=ent.visibility,
+                human_readable_answer=f"{ent.id} visibility is {ent.visibility}",
+                answer_type="categorical",
+                evidence_entity_ids=[ent.id],
+                scoring_method="normalized_text",
+            )
+
+        if template_key == "total_rescue_targets":
+            target_classes = {"human", "animal", "rescue_vessel", "rescue_vehicle", "person", "rescue_boat"}
+            visible_targets = [
+                e for e in entities
+                if e.object_class in target_classes and e.visibility != "submerged"
+            ]
+            return ComputedAnswer(
+                canonical_answer=str(len(visible_targets)),
+                human_readable_answer=f"{len(visible_targets)} total visible rescue-relevant entities",
+                answer_type="count",
+                evidence_entity_ids=[e.id for e in visible_targets],
+                scoring_method="exact_match",
             )
 
         raise ValueError(f"Unknown question template key: {template_key}")

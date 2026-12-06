@@ -1,17 +1,19 @@
 'use client'
 
-import { useState } from 'react'
-import { ChartColumn, Droplets, ListFilter, Braces } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ChartColumn, Download, Droplets, ListFilter, Braces } from 'lucide-react'
 import { DemoBanner, DemoBadge, EmptyState, ErrorState, KpiCard, LoadingPanel, PageIntro } from '@/components/common/page-primitives'
 import { MetricBarChart, type MetricDatum } from '@/components/analytics/metric-bar-chart'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { api } from '@/lib/api/client'
 import { useBackendHealth, useModelProviders, useAnalyticsSummary } from '@/lib/api/use-backend'
 import { formatInteger, formatPercent } from '@/lib/format'
 import { ERROR_CATEGORY_LABELS } from '@/lib/labels'
-import type { AccuracyBucket, AnalyticsFilters, AnalyticsSummary, CountBucket } from '@/lib/types'
+import type { AccuracyBucket, AnalyticsFilters, AnalyticsSummary, CountBucket, DivisionComparisonReport } from '@/lib/types'
 
 const percentValue = (formatted: number | null) => (formatted === null ? null : formatted)
 const toAccuracyData = (buckets: AccuracyBucket[]): MetricDatum[] =>
@@ -32,6 +34,15 @@ export function AnalyticsView() {
     model_id: modelId === 'all' ? null : modelId,
   }
   const { data, error, isLoading, mutate } = useAnalyticsSummary(filters)
+  const [divisionReport, setDivisionReport] = useState<DivisionComparisonReport | null>(null)
+
+  useEffect(() => {
+    if (source !== 'live') {
+      setDivisionReport(null)
+      return
+    }
+    void api.divisionComparison().then(setDivisionReport).catch(() => setDivisionReport(null))
+  }, [source])
 
   return (
     <>
@@ -90,12 +101,22 @@ export function AnalyticsView() {
         />
       )}
 
-      {!error && !isLoading && data && data.totals.evaluation_runs > 0 && <AnalyticsContent summary={data} />}
+      {!error && !isLoading && data && data.totals.evaluation_runs > 0 && (
+        <AnalyticsContent summary={data} divisionReport={divisionReport} source={source} />
+      )}
     </>
   )
 }
 
-function AnalyticsContent({ summary }: { summary: AnalyticsSummary }) {
+function AnalyticsContent({
+  summary,
+  divisionReport,
+  source,
+}: {
+  summary: AnalyticsSummary
+  divisionReport: DivisionComparisonReport | null
+  source: string
+}) {
   const { totals } = summary
 
   return (
@@ -106,6 +127,81 @@ function AnalyticsContent({ summary }: { summary: AnalyticsSummary }) {
         <KpiCard label="Tasks" value={formatInteger(totals.tasks)} icon={<Droplets className="size-4" />} />
         <KpiCard label="Validated tasks" value={formatInteger(totals.validated_tasks)} icon={<ChartColumn className="size-4" />} />
       </div>
+
+      <Card className="border-border bg-card">
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="text-base">Three-division benchmark comparison</CardTitle>
+            <CardDescription>
+              {source === 'demo'
+                ? 'Demo mode active — connect the live backend to compare stored Normal, Moderate, and Difficult evaluations.'
+                : divisionReport?.strongest_difficult_model_name
+                  ? `Strongest in Difficult division: ${divisionReport.strongest_difficult_model_name}`
+                  : 'Comparison across Normal, Moderate, and Difficult divisions.'}
+            </CardDescription>
+          </div>
+          {source === 'live' && (
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" render={<a href={api.divisionReportCsvUrl()} download />}>
+                <Download aria-hidden className="size-3.5" />
+                CSV
+              </Button>
+              <Button variant="outline" size="sm" render={<a href={api.divisionReportPdfUrl()} download />}>
+                <Download aria-hidden className="size-3.5" />
+                PDF
+              </Button>
+            </div>
+          )}
+        </CardHeader>
+        <CardContent>
+          {divisionReport && divisionReport.rows.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border text-muted-foreground">
+                    <th className="py-2 pr-3 font-medium">Rank</th>
+                    <th className="py-2 pr-3 font-medium">Model</th>
+                    <th className="py-2 pr-3 font-medium">Normal</th>
+                    <th className="py-2 pr-3 font-medium">Moderate</th>
+                    <th className="py-2 pr-3 font-medium">Difficult</th>
+                    <th className="py-2 pr-3 font-medium">Overall</th>
+                    <th className="py-2 pr-3 font-medium">Detection</th>
+                    <th className="py-2 pr-3 font-medium">Counting</th>
+                    <th className="py-2 pr-3 font-medium">Localization</th>
+                    <th className="py-2 pr-3 font-medium">Occlusion</th>
+                    <th className="py-2 pr-3 font-medium">Degradation</th>
+                    <th className="py-2 font-medium">Samples</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {divisionReport.rows.map((row) => (
+                    <tr key={row.model_id} className="border-b border-border/60 last:border-0">
+                      <td className="py-2 pr-3 font-mono">#{row.rank ?? '—'}</td>
+                      <td className="py-2 pr-3 font-medium">{row.model_name}</td>
+                      <td className="py-2 pr-3">{formatPercent(row.normal_accuracy)}</td>
+                      <td className="py-2 pr-3">{formatPercent(row.moderate_accuracy)}</td>
+                      <td className="py-2 pr-3">{formatPercent(row.difficult_accuracy)}</td>
+                      <td className="py-2 pr-3 font-semibold">{formatPercent(row.overall_accuracy)}</td>
+                      <td className="py-2 pr-3">{formatPercent(row.detection_accuracy)}</td>
+                      <td className="py-2 pr-3">{formatPercent(row.counting_accuracy)}</td>
+                      <td className="py-2 pr-3">{formatPercent(row.localization_accuracy)}</td>
+                      <td className="py-2 pr-3">{formatPercent(row.occlusion_accuracy)}</td>
+                      <td className="py-2 pr-3">{formatPercent(row.performance_degradation)}</td>
+                      <td className="py-2 font-mono">{row.sample_count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              {source === 'demo'
+                ? 'Live three-division table is only populated from real backend evaluations.'
+                : 'No scored evaluations found yet. Run an evaluation or submit manual responses to populate the three-division table.'}
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <ChartCard title="Accuracy by visual capability">

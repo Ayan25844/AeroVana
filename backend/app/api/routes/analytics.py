@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Query
+from fastapi.responses import Response
 
 from app.repositories.evaluation_repository import EvaluationRepository
 from app.repositories.task_repository import TaskRepository
@@ -13,12 +14,18 @@ from app.schemas.evaluation import (
     AnalyticsSummary,
     AnalyticsTotals,
     CountBucket,
+    DivisionComparisonReport,
     ErrorCategory,
     ErrorCategoryCount,
     ModelAccuracy,
     PerformanceBucket,
 )
 from app.services.evaluation import build_provider_registry
+from app.services.reporting import (
+    build_division_report,
+    render_division_csv,
+    render_division_pdf,
+)
 
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])
@@ -34,7 +41,7 @@ CAPABILITY_LABELS = {
 
 
 @router.get("/summary", response_model=AnalyticsSummary)
-async def get_analytics_summary(
+def get_analytics_summary(
     from_date: Optional[str] = Query(default=None, alias="from"),
     to_date: Optional[str] = Query(default=None, alias="to"),
     model_id: Optional[str] = Query(default=None),
@@ -184,4 +191,40 @@ async def get_analytics_summary(
         performance_distribution=performance_distribution,
         recent_tasks=task_repo.list_summaries(limit=10),
         recent_evaluations=eval_repo.list_summaries(limit=10),
+    )
+
+
+@router.get("/divisions", response_model=DivisionComparisonReport)
+def get_division_comparison() -> DivisionComparisonReport:
+    """Return model performance comparison across Normal, Moderate, and Difficult divisions."""
+    task_repo = TaskRepository()
+    eval_repo = EvaluationRepository()
+    return build_division_report(task_repo.list_all_tasks(), eval_repo.list_all())
+
+
+@router.get("/report.csv")
+def download_division_report_csv() -> Response:
+    """Download the three-division benchmark report as CSV."""
+    task_repo = TaskRepository()
+    eval_repo = EvaluationRepository()
+    report = build_division_report(task_repo.list_all_tasks(), eval_repo.list_all())
+    csv_body = render_division_csv(report)
+    return Response(
+        content=csv_body,
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="aerovana-division-report.csv"'},
+    )
+
+
+@router.get("/report.pdf")
+def download_division_report_pdf() -> Response:
+    """Download the three-division benchmark report as PDF."""
+    task_repo = TaskRepository()
+    eval_repo = EvaluationRepository()
+    report = build_division_report(task_repo.list_all_tasks(), eval_repo.list_all())
+    pdf_bytes = render_division_pdf(report)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="aerovana-division-report.pdf"'},
     )

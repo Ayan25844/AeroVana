@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { DemoBanner, EmptyState, ErrorState, LoadingPanel, PageIntro } from '@/components/common/page-primitives'
+import { AnnotationEditor } from '@/components/task-detail/annotation-editor'
 import { GroundTruthInspector } from '@/components/task-detail/ground-truth-inspector'
 import { SceneInfoPanel } from '@/components/task-detail/scene-info-panel'
 import { SceneViewer } from '@/components/task-detail/scene-viewer'
@@ -11,7 +12,7 @@ import { QuestionCard } from '@/components/task-detail/question-card'
 import { ValidationReport } from '@/components/task-detail/validation-report'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { ApiError } from '@/lib/api/client'
+import { api, ApiError } from '@/lib/api/client'
 import { useBackendHealth, useVisualTask } from '@/lib/api/use-backend'
 import type { VisualTask } from '@/lib/types'
 
@@ -97,12 +98,55 @@ function TaskDetailContent({ task, source, selectedEntityId, onSelectEntity, onR
             onSelectEntity={onSelectEntity}
           />
         </div>
-        <div className="xl:col-span-2">
+        <div className="xl:col-span-2 flex flex-col gap-4">
           <SceneInfoPanel config={task.config} description={task.description} createdAt={task.created_at} />
+          {(task.source_background_id || task.image_generation_provider) && (
+            <Card className="border-border bg-card">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm">Generation provenance & verification</CardTitle>
+                <CardDescription className="text-xs">
+                  Read-only source background metadata and generated-image verification state.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3 text-xs">
+                {task.source_background_id && (
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={api.backgroundImageUrl(task.source_background_id)}
+                      alt={`Curated source ${task.source_background_id}`}
+                      className="h-16 w-24 rounded border border-border object-cover"
+                    />
+                    <div className="flex flex-col gap-1">
+                      <span>
+                        Source ID: <span className="font-mono">{task.source_background_id}</span>
+                      </span>
+                      <span>
+                        Division: <span className="font-mono">{task.division ?? 'normal'}</span>
+                      </span>
+                      <span>
+                        Status:{' '}
+                        <span className="font-mono">
+                          {task.ground_truth_verified ? 'Verified' : (task.annotation_verification_status ?? 'pending_verification')}
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                )}
+                {task.image_generation_provider && (
+                  <p className="text-muted-foreground">
+                    Provider: <span className="font-mono text-foreground">{task.image_generation_provider}</span> ({task.image_generation_status ?? 'generated'})
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
 
       <div className="mt-6 flex flex-col gap-6">
+        {source === 'live' && (
+          <AnnotationEditor task={task} onVerified={onRevalidated} />
+        )}
         <GroundTruthInspector
           entities={task.entities}
           selectedEntityId={selectedEntityId}

@@ -4,9 +4,12 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from app.schemas.nlp_scene import NLPSceneSpecification
 from app.schemas.scene import (
+    BenchmarkDivision,
     Capability,
     Difficulty,
+    DifficultyTransformConfig,
     Environment,
     FloodSeverity,
     SceneConfig,
@@ -16,6 +19,17 @@ from app.schemas.scene import (
 ValidationStatus = Literal["passed", "warning", "failed", "pending"]
 HumanReviewStatus = Literal["unreviewed", "approved", "flagged"]
 TaskStatus = Literal["queued", "generating", "completed", "failed"]
+TaskLifecycleStage = Literal[
+    "scene_specification_pending",
+    "scene_specification_ready",
+    "image_generation_in_progress",
+    "image_generation_failed",
+    "image_generated",
+    "annotation_pending",
+    "annotation_verified",
+    "questions_generated",
+    "benchmark_ready",
+]
 GenerationStage = Literal[
     "configuring_scene",
     "generating_image",
@@ -79,6 +93,10 @@ class SceneEntity(BaseModel):
     center: NormalizedPoint
     visibility: EntityVisibility
     occlusion: OcclusionLevel
+    visibility_ratio: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    original_mask_path: Optional[str] = None
+    visible_mask_path: Optional[str] = None
+    ground_truth_verified: bool = False
     relationships: list[EntityRelationship] = Field(default_factory=list)
     attributes: dict[str, object] = Field(default_factory=dict)
 
@@ -93,6 +111,8 @@ class VisualQuestion(BaseModel):
     answer_type: AnswerType
     scoring_method: ScoringMethod
     validation_status: ValidationStatus = "pending"
+    is_scorable: bool = True
+    uncertainty_note: Optional[str] = None
 
 
 class ValidationCheck(BaseModel):
@@ -127,6 +147,38 @@ class VisualTask(BaseModel):
     entities: list[SceneEntity] = Field(default_factory=list)
     questions: list[VisualQuestion] = Field(default_factory=list)
     validation: Optional[ValidationReport] = None
+    division: Optional[BenchmarkDivision] = None
+    source_background_id: Optional[str] = None
+    source_background_metadata: Optional[dict[str, object]] = None
+    image_generation_provider: Optional[str] = None
+    image_generation_status: Optional[str] = None
+    annotation_verification_status: Literal[
+        "pending_verification", "verified", "no_target_visible"
+    ] = "pending_verification"
+    lifecycle_stage: Optional[TaskLifecycleStage] = None
+    nlp_spec: Optional[NLPSceneSpecification] = None
+    transform_config: Optional[DifficultyTransformConfig] = None
+    ground_truth_verified: bool = False
+
+
+class VerifiedObjectInput(BaseModel):
+    """Independent human/verifier annotation for a visible object in a generated image."""
+
+    object_class: str = "rescue_boat"
+    bounding_box: BoundingBox
+    visibility: EntityVisibility = "visible"
+    occlusion: OcclusionLevel = "none"
+    visibility_ratio: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    situation: Optional[str] = None
+    relationships: list[EntityRelationship] = Field(default_factory=list)
+
+
+class VerifyTaskAnnotationsRequest(BaseModel):
+    """Request to record independent verified annotations on a generated image."""
+
+    status: Literal["verified", "no_target_visible"] = "verified"
+    entities: list[VerifiedObjectInput] = Field(default_factory=list)
+    notes: Optional[str] = None
 
 
 class TaskSummary(BaseModel):
@@ -140,3 +192,7 @@ class TaskSummary(BaseModel):
     validation_status: ValidationStatus
     question_count: int
     thumbnail_url: Optional[str] = None
+    division: Optional[BenchmarkDivision] = None
+    source_background_id: Optional[str] = None
+    ground_truth_verified: bool = False
+    lifecycle_stage: Optional[TaskLifecycleStage] = None

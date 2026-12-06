@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  BENCHMARK_DIVISIONS,
   CAMERA_PERSPECTIVES,
   CAPABILITIES,
   DIFFICULTIES,
@@ -18,6 +19,7 @@ export const sceneFormSchema = z.object({
   camera_perspective: z.enum(CAMERA_PERSPECTIVES),
   capability: z.enum(CAPABILITIES),
   difficulty: z.enum(DIFFICULTIES),
+  division: z.enum(BENCHMARK_DIVISIONS),
   additional_instructions: z
     .string()
     .trim()
@@ -39,19 +41,29 @@ export const SCENE_FORM_DEFAULTS: SceneFormValues = {
   weather: 'heavy_rainfall',
   camera_perspective: 'aerial_drone',
   capability: 'object_counting',
-  difficulty: 'medium',
+  difficulty: 'easy',
+  division: 'normal',
   additional_instructions: '',
   seed: '',
 }
 
 export function toSceneConfig(values: SceneFormValues): SceneConfig {
+  const syncedDifficulty =
+    values.division === 'normal'
+      ? 'easy'
+      : values.division === 'moderate'
+        ? 'medium'
+        : 'hard'
   return {
     environment: values.environment,
     flood_severity: values.flood_severity,
     weather: values.weather,
     camera_perspective: values.camera_perspective,
     capability: values.capability,
-    difficulty: values.difficulty,
+    difficulty: syncedDifficulty,
+    division: values.division,
+    use_real_background: true,
+    background_id: null,
     additional_instructions: values.additional_instructions === '' ? null : values.additional_instructions,
     seed: values.seed === '' ? null : Number(values.seed),
   }
