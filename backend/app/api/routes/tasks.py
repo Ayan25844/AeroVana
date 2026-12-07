@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, status
+import httpx
+from fastapi import APIRouter, HTTPException, Query, Request, status
 
+from app.core.config import get_settings
 from app.providers.image.agnes_image_provider import (
     AgnesConfigError,
     AgnesProviderError,
@@ -208,7 +210,9 @@ def _build_scene_entities(
 
 @router.post("/{task_id}/annotations/propose", response_model=VisualTask)
 def propose_task_annotations(
-    task_id: str, body: Optional[ProposeAnnotationsRequest] = None
+    task_id: str,
+    request: Request,
+    body: Optional[ProposeAnnotationsRequest] = None,
 ) -> VisualTask:
     """Generate unverified AI bounding-box proposals for a task's image."""
     repo = TaskRepository()
@@ -221,7 +225,11 @@ def propose_task_annotations(
 
     model_id = (body.model_id if body and body.model_id else None) or DEFAULT_AGNES_VISION_MODEL
     context = body.context if body and body.context else task.description
-    proposer = AgnesAnnotationProposer(model_id=model_id)
+    http_client = getattr(request.app.state, "annotation_proposal_client", None)
+    if http_client is None:
+        http_client = httpx.Client(timeout=get_settings().agnes_timeout_seconds)
+        request.app.state.annotation_proposal_client = http_client
+    proposer = AgnesAnnotationProposer(model_id=model_id, http_client=http_client)
     try:
         proposal = proposer.propose(image_path, context=context)
     except AgnesProposalConfigError as exc:

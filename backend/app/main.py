@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
@@ -32,6 +33,11 @@ async def lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        annotation_proposal_client = getattr(
+            _app.state, "annotation_proposal_client", None
+        )
+        if annotation_proposal_client is not None:
+            annotation_proposal_client.close()
         close_pools()
 
 
