@@ -102,7 +102,6 @@ function useResource<T>(resource: Resource | null, options: ResourceOptions<T> =
         ? demoFetch(currentResource)
         : fetchLive(currentResource)) as Promise<T>,
     {
-      revalidateOnFocus: false,
       shouldRetryOnError: false,
       ...swrOptions,
       refreshInterval: pollInterval ? (latest) => pollInterval(latest as T | undefined) : swrOptions.refreshInterval,

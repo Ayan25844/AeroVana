@@ -31,6 +31,7 @@ FreeTierStatus = Literal[
 ]
 PipelineStatus = Literal["operational", "degraded", "unavailable", "not_configured"]
 PipelineComponent = Literal[
+    "database",
     "scene_generation",
     "ground_truth_generation",
     "question_generation",

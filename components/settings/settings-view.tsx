@@ -1,19 +1,44 @@
 'use client'
 
-import { RefreshCw } from 'lucide-react'
+import { useState } from 'react'
+import { KeyRound, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { DemoBanner, EmptyState, PageIntro, ProviderBadge } from '@/components/common/page-primitives'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { API_BASE_URL, APP_ENVIRONMENT_LABEL, APP_VERSION } from '@/lib/config'
+import { api } from '@/lib/api/client'
 import { useBackendHealth, useModelProviders } from '@/lib/api/use-backend'
 import { formatDateTime } from '@/lib/format'
 import { PIPELINE_COMPONENT_LABELS, PIPELINE_STATUS_LABELS, PROVIDER_STATUS_LABELS } from '@/lib/labels'
-import type { PipelineStatusEntry } from '@/lib/types'
+import type { OpenRouterKeyDiagnostic, PipelineStatusEntry } from '@/lib/types'
+
+const OPENROUTER_DIAGNOSTIC_LABELS: Record<OpenRouterKeyDiagnostic['status'], string> = {
+  api_key_missing: 'Key not configured',
+  credentials_verified: 'Credentials verified',
+  auth_error: 'Authentication failed',
+  temporarily_unavailable: 'Temporarily unavailable',
+}
 
 export function SettingsView() {
   const { state, source, health, error, refresh } = useBackendHealth()
   const { models } = useModelProviders()
+  const [diagnostic, setDiagnostic] = useState<OpenRouterKeyDiagnostic | null>(null)
+  const [diagnosticLoading, setDiagnosticLoading] = useState(false)
+  const [diagnosticError, setDiagnosticError] = useState<string | null>(null)
+
+  const checkOpenRouterKey = async () => {
+    setDiagnosticLoading(true)
+    setDiagnosticError(null)
+    setDiagnostic(null)
+    try {
+      setDiagnostic(await api.diagnoseOpenRouterKey())
+    } catch (diagnosticFailure) {
+      setDiagnosticError(diagnosticFailure instanceof Error ? diagnosticFailure.message : 'Credential check failed.')
+    } finally {
+      setDiagnosticLoading(false)
+    }
+  }
 
   return (
     <>
@@ -109,12 +134,59 @@ export function SettingsView() {
 
         <Card className="border-border bg-card xl:col-span-2">
           <CardHeader>
+            <CardTitle className="text-base">OpenRouter credential check</CardTitle>
+            <CardDescription>
+              Verify the backend-configured key on demand. The backend performs the check; the credential is never returned to this page.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col items-start gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void checkOpenRouterKey()}
+              disabled={state !== 'online' || diagnosticLoading}
+            >
+              {diagnosticLoading
+                ? <Loader2 aria-hidden className="size-4 animate-spin" />
+                : diagnostic?.authenticated
+                  ? <ShieldCheck aria-hidden className="size-4" />
+                  : <KeyRound aria-hidden className="size-4" />}
+              {diagnosticLoading ? 'Checking credentials…' : 'Verify OpenRouter credentials'}
+            </Button>
+            {diagnostic && (
+              <div role="status" aria-live="polite" className="flex flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge
+                    variant={
+                      diagnostic.status === 'credentials_verified'
+                        ? 'secondary'
+                        : diagnostic.status === 'temporarily_unavailable'
+                          ? 'outline'
+                          : 'destructive'
+                    }
+                  >
+                    {OPENROUTER_DIAGNOSTIC_LABELS[diagnostic.status]}
+                  </Badge>
+                  {diagnostic.http_status !== null && (
+                    <span className="font-mono text-xs text-muted-foreground">HTTP {diagnostic.http_status}</span>
+                  )}
+                </div>
+                <p className="text-sm text-muted-foreground">{diagnostic.detail}</p>
+              </div>
+            )}
+            {diagnosticError && <p role="alert" className="text-sm text-destructive">{diagnosticError}</p>}
+          </CardContent>
+        </Card>
+
+        <Card className="border-border bg-card xl:col-span-2">
+          <CardHeader>
             <CardTitle className="text-base">Pipeline components</CardTitle>
             <CardDescription>Status of each stage in the generate-to-evaluate workflow.</CardDescription>
           </CardHeader>
           <CardContent>
             {health && health.pipeline.length > 0 ? (
-              <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
+              <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-6">
                 {health.pipeline.map((entry) => (
                   <li key={entry.component}>
                     <PipelineItem entry={entry} />

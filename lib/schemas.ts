@@ -20,6 +20,7 @@ export const sceneFormSchema = z.object({
   capability: z.enum(CAPABILITIES),
   difficulty: z.enum(DIFFICULTIES),
   division: z.enum(BENCHMARK_DIVISIONS),
+  background_id: z.string(),
   additional_instructions: z
     .string()
     .trim()
@@ -43,11 +44,12 @@ export const SCENE_FORM_DEFAULTS: SceneFormValues = {
   capability: 'object_counting',
   difficulty: 'easy',
   division: 'normal',
+  background_id: 'auto',
   additional_instructions: '',
   seed: '',
 }
 
-export function toSceneConfig(values: SceneFormValues): SceneConfig {
+export function toSceneConfig(values: SceneFormValues, useRealBackground = true): SceneConfig {
   const syncedDifficulty =
     values.division === 'normal'
       ? 'easy'
@@ -62,8 +64,8 @@ export function toSceneConfig(values: SceneFormValues): SceneConfig {
     capability: values.capability,
     difficulty: syncedDifficulty,
     division: values.division,
-    use_real_background: true,
-    background_id: null,
+    use_real_background: useRealBackground,
+    background_id: values.background_id === 'auto' ? null : values.background_id,
     additional_instructions: values.additional_instructions === '' ? null : values.additional_instructions,
     seed: values.seed === '' ? null : Number(values.seed),
   }

@@ -19,6 +19,17 @@ def test_end_to_end_api_workflow(isolated_db) -> None:
             assert health_data["status"] == "ok"
             assert health_data["environment"] == "development"
             assert health_data["image_provider"]["status"] == "available"
+            database_status = next(item for item in health_data["pipeline"] if item["component"] == "database")
+            assert database_status["status"] == "operational"
+
+            backgrounds_resp = await client.get("/api/v1/backgrounds")
+            assert backgrounds_resp.status_code == 200
+            assert isinstance(backgrounds_resp.json(), list)
+
+            key_diagnostic_resp = await client.get("/api/v1/evaluations/diagnostics/openrouter-key")
+            assert key_diagnostic_resp.status_code == 200
+            assert key_diagnostic_resp.json()["status"] == "api_key_missing"
+            assert key_diagnostic_resp.json()["authenticated"] is False
 
             # 2. Generate one task
             gen_resp = await client.post(
@@ -68,6 +79,11 @@ def test_end_to_end_api_workflow(isolated_db) -> None:
             assert rev_resp.status_code == 200
             assert rev_resp.json()["validation"]["human_review_status"] == "approved"
 
+            reviewed_task_resp = await client.get(f"/api/v1/tasks/{task_id}")
+            assert reviewed_task_resp.status_code == 200
+            assert reviewed_task_resp.json()["validation"]["human_review_status"] == "approved"
+            assert reviewed_task_resp.json()["validation"]["human_review_notes"] == "Verified bounding boxes and questions."
+
             # 6. Run Evaluation with mock model
             eval_resp = await client.post(
                 "/api/v1/evaluations/run",
@@ -91,5 +107,22 @@ def test_end_to_end_api_workflow(isolated_db) -> None:
             assert summary["totals"]["validated_tasks"] >= 1
             assert summary["totals"]["evaluation_runs"] >= 1
             assert summary["totals"]["overall_accuracy"] is not None
+
+    asyncio.run(_run())
+
+
+def test_health_degrades_when_database_is_unavailable(isolated_db, monkeypatch) -> None:
+    monkeypatch.setattr("app.api.routes.health.check_connection", lambda: False)
+
+    async def _run() -> None:
+        app = create_app()
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            response = await client.get("/api/v1/health")
+            assert response.status_code == 200
+            health_data = response.json()
+            assert health_data["status"] == "degraded"
+            database_status = next(item for item in health_data["pipeline"] if item["component"] == "database")
+            assert database_status["status"] == "unavailable"
 
     asyncio.run(_run())

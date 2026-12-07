@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter
 
 from app.core.config import get_settings
+from app.core.database import check_connection
 from app.schemas.evaluation import (
     HealthResponse,
     ImageProviderInfo,
@@ -21,6 +22,7 @@ async def get_health() -> HealthResponse:
     settings = get_settings()
     vision_models = list_provider_infos()
     now_iso = datetime.now(timezone.utc).isoformat()
+    database_connected = check_connection()
 
     has_real_provider = any(
         m.provider != "mock"
@@ -29,6 +31,16 @@ async def get_health() -> HealthResponse:
     )
 
     pipeline = [
+        PipelineStatusEntry(
+            component="database",
+            status="operational" if database_connected else "unavailable",
+            last_run_at=now_iso,
+            message=(
+                "Database connection is active."
+                if database_connected
+                else "Database connection unavailable; persistence may be affected."
+            ),
+        ),
         PipelineStatusEntry(
             component="scene_generation",
             status="operational",
@@ -66,7 +78,7 @@ async def get_health() -> HealthResponse:
     ]
 
     return HealthResponse(
-        status="ok",
+        status="ok" if database_connected else "degraded",
         version=settings.aerovana_version,
         environment=settings.aerovana_env,
         image_provider=ImageProviderInfo(

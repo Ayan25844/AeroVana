@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Dices, Loader2, Sparkles, Wand2 } from 'lucide-react'
 import { Controller, useForm } from 'react-hook-form'
 import { api } from '@/lib/api/client'
+import { useBackendHealth } from '@/lib/api/use-backend'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -20,7 +21,7 @@ import {
   WEATHER_LABELS,
 } from '@/lib/labels'
 import { SCENE_FORM_DEFAULTS, sceneFormSchema, toSceneConfig, type SceneFormValues } from '@/lib/schemas'
-import type { BenchmarkDivision, NLPSceneSpecification, SceneConfig } from '@/lib/types'
+import type { BackgroundCatalogItem, BenchmarkDivision, NLPSceneSpecification, SceneConfig } from '@/lib/types'
 import {
   BENCHMARK_DIVISIONS,
   CAMERA_PERSPECTIVES,
@@ -53,13 +54,57 @@ export function SceneConfigForm({ disabled, onSubmit }: SceneConfigFormProps) {
     resolver: zodResolver(sceneFormSchema),
     defaultValues: SCENE_FORM_DEFAULTS,
   })
-  const { control, register, handleSubmit, setValue, watch, formState } = form
+  const { state: backendState } = useBackendHealth()
+  const { control, register, handleSubmit, setValue, watch, getValues, formState } = form
   const currentDivision = watch('division')
+  const selectedBackgroundId = watch('background_id')
 
+  const [backgrounds, setBackgrounds] = useState<BackgroundCatalogItem[]>([])
+  const [backgroundsLoading, setBackgroundsLoading] = useState(false)
+  const [backgroundsError, setBackgroundsError] = useState<string | null>(null)
   const [nlpText, setNlpText] = useState('')
   const [nlpSpec, setNlpSpec] = useState<NLPSceneSpecification | null>(null)
   const [nlpLoading, setNlpLoading] = useState(false)
   const [nlpError, setNlpError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (backendState !== 'online') {
+      if (backendState === 'offline') {
+        setBackgrounds([])
+        setValue('background_id', 'auto')
+      }
+      setBackgroundsError(null)
+      setBackgroundsLoading(false)
+      return
+    }
+
+    let active = true
+    setBackgroundsLoading(true)
+    setBackgroundsError(null)
+    api.listBackgrounds()
+      .then((items) => {
+        if (!active) return
+        setBackgrounds(items)
+        const selected = getValues('background_id')
+        if (selected !== 'auto' && !items.some((item) => item.background_id === selected)) {
+          setValue('background_id', 'auto')
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setBackgroundsError(error instanceof Error ? error.message : 'Curated backgrounds could not be loaded.')
+        }
+      })
+      .finally(() => {
+        if (active) setBackgroundsLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [backendState, getValues, setValue])
+
+  const selectedBackground = backgrounds.find((item) => item.background_id === selectedBackgroundId)
 
   const handleParseNlp = async () => {
     if (nlpText.trim().length < 5) {
@@ -87,7 +132,10 @@ export function SceneConfigForm({ disabled, onSubmit }: SceneConfigFormProps) {
 
   const submit = handleSubmit((values) =>
     onSubmit({
-      ...toSceneConfig(values),
+      ...toSceneConfig(
+        values,
+        values.background_id !== 'auto' || backgrounds.length > 0 || backgroundsLoading,
+      ),
       nlp_spec: nlpSpec,
     }),
   )
@@ -344,6 +392,60 @@ export function SceneConfigForm({ disabled, onSubmit }: SceneConfigFormProps) {
               />
             </FormField>
             <FormField
+              label="Curated background"
+              htmlFor="background_id"
+              hint={
+                backgroundsLoading || backendState === 'checking'
+                  ? 'Loading catalog…'
+                  : backendState === 'offline'
+                    ? 'Unavailable in demo mode'
+                    : `${backgrounds.length} available`
+              }
+            >
+              <Controller
+                control={control}
+                name="background_id"
+                render={({ field }) => (
+                  <SelectField
+                    id="background_id"
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    options={[
+                      { value: 'auto', label: 'Automatic selection' },
+                      ...backgrounds.map((background) => ({
+                        value: background.background_id,
+                        label: `${background.environment_suggestion ?? background.environment_type} · ${background.camera_view_suggestion ?? background.camera_view} · ${background.original_filename}`,
+                      })),
+                    ]}
+                  />
+                )}
+              />
+            </FormField>
+            {backgroundsError && (
+              <p role="alert" className="text-xs text-destructive">
+                {backgroundsError} This run will use procedural scene generation unless you selected a background.
+              </p>
+            )}
+            {backendState === 'online' && !backgroundsLoading && backgrounds.length === 0 && !backgroundsError && (
+              <p role="status" className="text-xs text-muted-foreground">
+                No eligible curated backgrounds are installed. Automatic mode will use the procedural scene renderer.
+              </p>
+            )}
+            {selectedBackground && (
+              <div className="flex items-center gap-3 rounded-md border border-border bg-background/70 p-3 md:col-span-2 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-300">
+                <img
+                  src={api.backgroundImageUrl(selectedBackground.background_id)}
+                  alt={`Preview of curated flood background ${selectedBackground.original_filename}`}
+                  className="h-20 w-32 shrink-0 rounded-md border border-border object-cover"
+                />
+                <div className="min-w-0 text-xs text-muted-foreground">
+                  <p className="truncate font-medium text-foreground">{selectedBackground.original_filename}</p>
+                  <p>{selectedBackground.width} × {selectedBackground.height} · {selectedBackground.source_dataset}</p>
+                  <p>Vetted background; scene targets are composed independently.</p>
+                </div>
+              </div>
+            )}
+            <FormField
               label="Reproducibility seed"
               htmlFor="seed"
               hint="Leave blank for a random seed"
@@ -390,7 +492,7 @@ export function SceneConfigForm({ disabled, onSubmit }: SceneConfigFormProps) {
             </FormField>
 
             <div className="md:col-span-2 rounded-md border border-border bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
-              Curated AIFloodSense background selection is automatic and deterministic from the seed. Photorealistic scene generation uses <span className="font-mono text-foreground">agnes-image-2.5-flash</span> and requires independent annotation verification before definitive scoring.
+              Choose a vetted AIFloodSense background or let AeroVana select one deterministically from the seed. If the curated catalog is unavailable, the procedural renderer keeps generation available. Generated targets require annotation verification before definitive scoring.
             </div>
           </fieldset>
 

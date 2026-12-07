@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from '@/lib/api/client'
-import { useBackendHealth, useModelProviders, useAnalyticsSummary } from '@/lib/api/use-backend'
+import { useBackendHealth, useModelProviders, useAnalyticsSummary, type DataSource } from '@/lib/api/use-backend'
 import { formatInteger, formatPercent } from '@/lib/format'
 import { ERROR_CATEGORY_LABELS } from '@/lib/labels'
 import type { AccuracyBucket, AnalyticsFilters, AnalyticsSummary, CountBucket, DivisionComparisonReport } from '@/lib/types'
@@ -35,14 +35,43 @@ export function AnalyticsView() {
   }
   const { data, error, isLoading, mutate } = useAnalyticsSummary(filters)
   const [divisionReport, setDivisionReport] = useState<DivisionComparisonReport | null>(null)
+  const [divisionReportError, setDivisionReportError] = useState<string | null>(null)
+  const [divisionReportLoading, setDivisionReportLoading] = useState(false)
+  const [divisionReportRetry, setDivisionReportRetry] = useState(0)
 
   useEffect(() => {
+    let active = true
     if (source !== 'live') {
       setDivisionReport(null)
-      return
+      setDivisionReportError(null)
+      setDivisionReportLoading(false)
+      return () => {
+        active = false
+      }
     }
-    void api.divisionComparison().then(setDivisionReport).catch(() => setDivisionReport(null))
-  }, [source])
+
+    setDivisionReportLoading(true)
+    setDivisionReportError(null)
+    void api
+      .divisionComparison()
+      .then((report) => {
+        if (active) setDivisionReport(report)
+      })
+      .catch((requestError: unknown) => {
+        if (!active) return
+        setDivisionReport(null)
+        setDivisionReportError(
+          requestError instanceof Error ? requestError.message : 'Could not load the division comparison report.',
+        )
+      })
+      .finally(() => {
+        if (active) setDivisionReportLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [source, divisionReportRetry])
 
   return (
     <>
@@ -102,7 +131,14 @@ export function AnalyticsView() {
       )}
 
       {!error && !isLoading && data && data.totals.evaluation_runs > 0 && (
-        <AnalyticsContent summary={data} divisionReport={divisionReport} source={source} />
+        <AnalyticsContent
+          summary={data}
+          divisionReport={divisionReport}
+          divisionReportError={divisionReportError}
+          divisionReportLoading={divisionReportLoading}
+          onRetryDivisionReport={() => setDivisionReportRetry((count) => count + 1)}
+          source={source}
+        />
       )}
     </>
   )
@@ -111,11 +147,17 @@ export function AnalyticsView() {
 function AnalyticsContent({
   summary,
   divisionReport,
+  divisionReportError,
+  divisionReportLoading,
+  onRetryDivisionReport,
   source,
 }: {
   summary: AnalyticsSummary
   divisionReport: DivisionComparisonReport | null
-  source: string
+  divisionReportError: string | null
+  divisionReportLoading: boolean
+  onRetryDivisionReport: () => void
+  source: DataSource
 }) {
   const { totals } = summary
 
@@ -154,7 +196,15 @@ function AnalyticsContent({
           )}
         </CardHeader>
         <CardContent>
-          {divisionReport && divisionReport.rows.length > 0 ? (
+          {divisionReportError ? (
+            <ErrorState
+              title="Division comparison could not be loaded"
+              message={divisionReportError}
+              onRetry={onRetryDivisionReport}
+            />
+          ) : divisionReportLoading ? (
+            <LoadingPanel rows={3} />
+          ) : divisionReport && divisionReport.rows.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>

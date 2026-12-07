@@ -12,7 +12,7 @@ interface AppHeaderProps {
 
 export function AppHeader({ route, onOpenNavigation }: AppHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-background px-4 md:px-8">
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-border/80 bg-background/70 px-4 backdrop-blur-xl md:px-8">
       <Button
         type="button"
         variant="ghost"

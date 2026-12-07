@@ -83,8 +83,11 @@ def test_propose_draft_stable_ids_approval_and_scoring_guard(
 ) -> None:
     task = _seed_pending_task("task_phase2_flow")
     client = TestClient(create_app())
+    proposal_client_ids: list[int] = []
 
     def fake_propose(self, image_path: Path, context: str | None = None) -> AnnotationProposalResult:
+        assert self._http_client is not None
+        proposal_client_ids.append(id(self._http_client))
         return AnnotationProposalResult(
             image_path=str(image_path),
             image_width=1024,
@@ -131,6 +134,9 @@ def test_propose_draft_stable_ids_approval_and_scoring_guard(
     assert proposed["entities"] == []
     assert proposed["questions"] == []
     assert len(proposed["ai_proposals"]["detections"]) == 3
+    repeat_proposal = client.post(f"/api/v1/tasks/{task.id}/annotations/propose", json={})
+    assert repeat_proposal.status_code == 200
+    assert proposal_client_ids[0] == proposal_client_ids[1]
 
     # 2. Save draft after deleting human_1 and editing rescue_vessel_1 -> human_2 ID must stay human_2!
     draft_resp = client.put(
@@ -325,10 +331,12 @@ def test_zero_generated_questions_still_fails_validation(isolated_db: str) -> No
 
 
 def test_generate_task_pending_validation_proposals_and_three_divisions(
-    isolated_db: str, tmp_path: Path
+    isolated_db: str, tmp_path: Path, curated_background_catalog: Path
 ) -> None:
     import pytest
+    from app.datasets.background_selector import BackgroundSelector
     from app.providers.image.agnes_image_provider import AgnesEditResult
+    from app.services.scene_planner import ScenePlanner
     from app.services.question_generator import QuestionGenerator
     from app.services.task_pipeline import TaskPipeline
 
@@ -370,6 +378,9 @@ def test_generate_task_pending_validation_proposals_and_three_divisions(
             )
 
     pipeline = TaskPipeline(
+        planner=ScenePlanner(
+            background_selector=BackgroundSelector(catalog_path=curated_background_catalog)
+        ),
         agnes_provider=StubAgnesImage(),  # type: ignore[arg-type]
         annotation_proposer=StubProposer(),  # type: ignore[arg-type]
     )

@@ -44,7 +44,17 @@ export function useTaskGeneration() {
   const runRef = useRef(0)
 
   const refreshLibrary = useCallback(
-    () => mutate((key) => Array.isArray(key) && (key[0] === 'live' || key[0] === 'demo')),
+    () =>
+      mutate((key) => {
+        if (!Array.isArray(key) || (key[0] !== 'live' && key[0] !== 'demo')) return false
+        const resource = key[1]
+        return (
+          typeof resource === 'object' &&
+          resource !== null &&
+          'kind' in resource &&
+          (resource.kind === 'tasks' || resource.kind === 'analytics')
+        )
+      }),
     [mutate],
   )
 

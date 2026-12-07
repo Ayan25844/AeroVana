@@ -44,6 +44,53 @@ See [backend/README.md](backend/README.md) for full setup details.
    pnpm dev
    ```
 
+## Docker Compose (Local)
+
+Build and start the frontend and backend together:
+
+```sh
+docker compose up --build -d
+```
+
+Open `http://localhost:3000`. The FastAPI backend is available at `http://localhost:8000`, and SQLite data persists in the `aerovana_compose_data` volume. Optional provider credentials can be set in `backend/.env.docker` using `backend/.env.docker.example` as a template.
+
+Check service health and follow logs:
+
+```sh
+docker compose ps
+docker compose logs -f backend frontend
+```
+
+Restart running containers without rebuilding or removing persisted data:
+
+```sh
+docker compose restart backend frontend
+```
+
+After changing application code or dependencies, rebuild and wait for both services to become healthy:
+
+```sh
+docker compose up --build -d --wait
+```
+
+Stop and remove the containers while keeping the database and generated data:
+
+```sh
+docker compose down
+```
+
+The named volume is deliberately preserved by `down`. To permanently erase all local application data and start fresh, run `docker compose down --volumes` and then `docker compose up --build -d --wait`. **This deletes the SQLite database, generated images, and seeded dataset files.**
+
+The host ports default to `3000` and `8000`. Override them with `FRONTEND_PORT` and `BACKEND_PORT`. Since `NEXT_PUBLIC_API_BASE_URL` is embedded during the frontend build, set it before building if the browser should use a different backend URL, for example:
+
+```sh
+BACKEND_PORT=18000 FRONTEND_PORT=13000 \
+NEXT_PUBLIC_API_BASE_URL=http://localhost:18000/api/v1 \
+AEROVANA_PUBLIC_BASE_URL=http://localhost:18000 \
+AEROVANA_CORS_ORIGINS=http://localhost:13000 \
+docker compose up --build -d
+```
+
 ## Production Deployment
 
 - **Frontend (Vercel)**: Set `NEXT_PUBLIC_API_BASE_URL` to your Railway backend URL (e.g. `https://<your-railway-service>.up.railway.app/api/v1`). Never expose `DATABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY` to `NEXT_PUBLIC_*` variables.

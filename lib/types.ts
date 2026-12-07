@@ -24,6 +24,7 @@ export const DIFFICULTIES = ['easy', 'medium', 'hard', 'expert'] as const
 export const BENCHMARK_DIVISIONS = ['normal', 'moderate', 'difficult'] as const
 export type BenchmarkDivision = (typeof BENCHMARK_DIVISIONS)[number]
 export const VALIDATION_STATUSES = ['passed', 'warning', 'failed', 'pending'] as const
+export const HUMAN_REVIEW_STATUSES = ['unreviewed', 'approved', 'flagged'] as const
 export const TASK_STATUSES = ['queued', 'generating', 'completed', 'failed'] as const
 export const GENERATION_STAGES = [
   'configuring_scene',
@@ -69,6 +70,7 @@ export type FreeTierStatus =
   | 'unknown_pricing'
 export const PIPELINE_STATUSES = ['operational', 'degraded', 'unavailable', 'not_configured'] as const
 export const PIPELINE_COMPONENTS = [
+  'database',
   'scene_generation',
   'ground_truth_generation',
   'question_generation',
@@ -83,6 +85,7 @@ export type CameraPerspective = (typeof CAMERA_PERSPECTIVES)[number]
 export type Capability = (typeof CAPABILITIES)[number]
 export type Difficulty = (typeof DIFFICULTIES)[number]
 export type ValidationStatus = (typeof VALIDATION_STATUSES)[number]
+export type HumanReviewStatus = (typeof HUMAN_REVIEW_STATUSES)[number]
 export type TaskStatus = (typeof TASK_STATUSES)[number]
 export type GenerationStage = (typeof GENERATION_STAGES)[number]
 export type EntityVisibility = (typeof ENTITY_VISIBILITY)[number]
@@ -208,6 +211,20 @@ export interface SceneConfig {
   nlp_spec?: NLPSceneSpecification | null
 }
 
+export interface HumanReviewRequest {
+  status: HumanReviewStatus
+  notes?: string | null
+}
+
+export interface OpenRouterKeyDiagnostic {
+  status: 'api_key_missing' | 'credentials_verified' | 'auth_error' | 'temporarily_unavailable'
+  http_status: number | null
+  authenticated: boolean
+  detail: string
+  key_label?: string | null
+  is_free_tier?: boolean | null
+}
+
 export interface BackgroundCatalogItem {
   background_id: string
   source_dataset: string
@@ -312,6 +329,8 @@ export interface ValidationReport {
   status: ValidationStatus
   checks: ValidationCheck[]
   validated_at: string
+  human_review_status?: HumanReviewStatus
+  human_review_notes?: string | null
 }
 
 export interface VisualTask {
