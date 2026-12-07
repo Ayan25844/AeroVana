@@ -15,6 +15,11 @@ export const metadata: Metadata = {
   description:
     'AeroVana generates synthetic aerial flood-rescue scenes, establishes verifiable reference answers, and benchmarks multimodal AI models on them.',
   applicationName: 'AeroVana',
+  appleWebApp: {
+    capable: true,
+    title: 'AeroVana',
+    statusBarStyle: 'default',
+  },
   icons: {
     icon: [{ url: '/icon-light-32x32.png' }, { url: '/icon.svg', type: 'image/svg+xml' }],
     apple: '/apple-icon.png',
@@ -23,7 +28,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   colorScheme: 'light',
-  themeColor: '#f5f6fc',
+  themeColor: '#fff2bd',
 }
 
 export default function RootLayout({

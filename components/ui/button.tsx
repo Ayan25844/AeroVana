@@ -9,13 +9,14 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground [a]:hover:bg-primary/80',
+        default:
+          'bg-primary/90 text-primary-foreground shadow-lg shadow-primary/15 ring-1 ring-white/35 backdrop-blur-xl hover:-translate-y-0.5 hover:bg-primary/85 hover:shadow-xl [a]:hover:bg-primary/80 motion-reduce:transform-none',
         outline:
-          'border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50',
+          'border-white/80 bg-white/55 shadow-md shadow-amber-950/5 backdrop-blur-xl hover:-translate-y-0.5 hover:bg-white/85 hover:shadow-lg hover:text-foreground aria-expanded:bg-white/80 aria-expanded:text-foreground motion-reduce:transform-none',
         secondary:
-          'bg-secondary text-secondary-foreground hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
+          'bg-secondary/85 text-secondary-foreground shadow-md shadow-amber-950/5 ring-1 ring-white/50 backdrop-blur-xl hover:-translate-y-0.5 hover:bg-secondary hover:shadow-lg aria-expanded:bg-secondary aria-expanded:text-secondary-foreground motion-reduce:transform-none',
         ghost:
-          'hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50',
+          'hover:-translate-y-0.5 hover:bg-white/60 hover:text-foreground hover:shadow-md hover:shadow-amber-950/5 aria-expanded:bg-white/70 aria-expanded:text-foreground motion-reduce:transform-none',
         destructive:
           'bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40',
         link: 'text-primary underline-offset-4 hover:underline',

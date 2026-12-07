@@ -28,7 +28,7 @@ export function PageIntro({ description, actions, source }: PageIntroProps) {
         <div className="flex items-center gap-2">
           {source === 'demo' && <DemoBadge />}
         </div>
-        <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>
+        <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">{description}</p>
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>

@@ -53,24 +53,24 @@
 :root {
   color-scheme: light;
   --radius: 0.75rem;
-  --background: #f5f6fc;
-  --foreground: #24233a;
-  --card: rgb(255 255 255 / 78%);
-  --card-foreground: #24233a;
+  --background: #fff8df;
+  --foreground: #302b20;
+  --card: rgb(255 255 255 / 72%);
+  --card-foreground: #302b20;
   --popover: #fff;
   --popover-foreground: #24233a;
   --primary: #7154d8;
   --primary-foreground: #fff;
-  --secondary: #eeedf6;
-  --secondary-foreground: #37334e;
-  --muted: #eeeff6;
-  --muted-foreground: #68677d;
-  --accent: #ebe8fa;
-  --accent-foreground: #30254f;
+  --secondary: #f7edc9;
+  --secondary-foreground: #463b23;
+  --muted: #f5edda;
+  --muted-foreground: #71684f;
+  --accent: #ffedb9;
+  --accent-foreground: #493919;
   --destructive: #cf3e58;
   --destructive-foreground: #fff;
-  --border: rgb(79 70 126 / 14%);
-  --input: rgb(79 70 126 / 20%);
+  --border: rgb(135 105 35 / 18%);
+  --input: rgb(135 105 35 / 24%);
   --ring: #8068dc;
   --success: #16856d;
   --success-foreground: #fff;
@@ -82,13 +82,13 @@
   --chart-3: #d77932;
   --chart-4: #ce4c91;
   --chart-5: #3974cc;
-  --sidebar: rgb(255 255 255 / 72%);
-  --sidebar-foreground: #383650;
+  --sidebar: rgb(255 255 255 / 68%);
+  --sidebar-foreground: #443c2e;
   --sidebar-primary: #7154d8;
   --sidebar-primary-foreground: #fff;
-  --sidebar-accent: rgb(113 84 216 / 9%);
-  --sidebar-accent-foreground: #30254f;
-  --sidebar-border: rgb(79 70 126 / 13%);
+  --sidebar-accent: rgb(255 196 70 / 16%);
+  --sidebar-accent-foreground: #493919;
+  --sidebar-border: rgb(135 105 35 / 16%);
   --sidebar-ring: #8068dc;
 }
 
@@ -98,30 +98,38 @@
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
+    font-size: 15px;
+    line-height: 1.55;
     background-image:
-      radial-gradient(ellipse at 12% 0%, rgb(155 127 238 / 17%), transparent 36rem),
-      radial-gradient(ellipse at 92% 18%, rgb(83 194 190 / 13%), transparent 32rem),
-      radial-gradient(ellipse at 60% 100%, rgb(239 164 203 / 10%), transparent 34rem);
+      radial-gradient(ellipse at 12% 0%, rgb(255 215 107 / 36%), transparent 36rem),
+      radial-gradient(ellipse at 92% 18%, rgb(255 177 119 / 17%), transparent 32rem),
+      radial-gradient(ellipse at 60% 100%, rgb(178 221 215 / 20%), transparent 34rem);
     background-attachment: fixed;
   }
   ::selection {
     color: #fff;
-    background: rgb(137 112 232 / 48%);
+    background: rgb(214 160 49 / 45%);
   }
 }
 
 .app-shell {
   isolation: isolate;
-  background: linear-gradient(145deg, rgb(255 255 255 / 30%), rgb(245 243 255 / 12%) 48%, rgb(226 248 250 / 20%));
+  background: linear-gradient(145deg, rgb(255 255 255 / 34%), rgb(255 245 211 / 18%) 48%, rgb(227 244 232 / 20%));
 }
 
 [data-slot='card'] {
-  backdrop-filter: blur(14px);
-  box-shadow: 0 16px 42px -30px rgb(75 60 136 / 24%), inset 0 1px 0 rgb(255 255 255 / 58%);
+  backdrop-filter: blur(20px) saturate(145%);
+  box-shadow: 0 16px 42px -30px rgb(94 70 23 / 25%), inset 0 1px 0 rgb(255 255 255 / 72%);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   [data-slot='card'] {
     transition: border-color 180ms ease, box-shadow 180ms ease;
+  }
+}
+
+@media (max-width: 640px) {
+  body {
+    font-size: 14px;
   }
 }
