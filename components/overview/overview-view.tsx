@@ -4,9 +4,9 @@ import Link from 'next/link'
 import { CircleCheck, Crosshair, Gauge, Sparkles } from 'lucide-react'
 import { RecentActivityTable } from '@/components/overview/recent-activity-table'
 import { PipelineStatusPanel } from '@/components/overview/pipeline-status-panel'
+import { FeatureDashboard } from '@/components/overview/feature-dashboard'
 import { MetricBarChart } from '@/components/analytics/metric-bar-chart'
-import { DemoBanner, EmptyState, ErrorState, KpiCard, LoadingPanel, PageIntro } from '@/components/common/page-primitives'
-import { WorkflowRail } from '@/components/common/workflow-rail'
+import { DemoBanner, EmptyState, ErrorState, KpiCard, LoadingPanel } from '@/components/common/page-primitives'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAnalyticsSummary, useBackendHealth } from '@/lib/api/use-backend'
@@ -38,19 +38,38 @@ export function OverviewView() {
 
   return (
     <>
-      <PageIntro
-        source={source}
-        description="Executive view of generated synthetic flood-rescue tasks, their validation outcomes and benchmark results for the configured vision models."
-        actions={
-          <Button render={<Link href="/generate" />}>
-              <Sparkles aria-hidden className="size-4" />
-              Generate visual task
-            </Button>
-        }
-      />
+      <section
+        aria-labelledby="overview-hero-title"
+        className="relative isolate mb-6 overflow-hidden rounded-[2rem] border border-violet-200/70 bg-gradient-to-br from-white via-violet-50/90 to-cyan-50/80 p-6 shadow-[0_24px_70px_-48px_rgba(91,70,160,0.42)] sm:p-8 lg:p-10"
+      >
+        <div aria-hidden className="pointer-events-none absolute -top-24 -right-16 -z-10 size-72 rounded-full bg-violet-300/20 blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -right-12 -bottom-36 -z-10 size-80 rounded-full bg-cyan-300/20 blur-3xl" />
+        <div className="flex flex-col gap-7 md:flex-row md:items-end md:justify-between">
+          <div className="max-w-3xl">
+            <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-violet-200 bg-white/75 px-3 py-1.5 text-[11px] font-semibold tracking-[0.14em] text-violet-700 uppercase shadow-sm">
+              <Sparkles aria-hidden className="size-3.5" />
+              Aerial intelligence · Visual benchmarking
+            </p>
+            <h2 id="overview-hero-title" className="text-3xl leading-tight font-semibold tracking-[-0.04em] text-slate-950 sm:text-4xl lg:text-5xl">
+              Make every aerial scene
+              <span className="text-violet-700"> measurable.</span>
+            </h2>
+            <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
+              Generate flood-rescue scenes, verify ground truth, and see how vision models perform—all in one clear workflow.
+            </p>
+          </div>
+          <Button
+            render={<Link href="/generate" />}
+            className="group h-10 shrink-0 rounded-xl bg-violet-700 px-5 font-semibold text-white shadow-lg shadow-violet-700/20 transition duration-200 hover:-translate-y-0.5 hover:bg-violet-800 hover:shadow-xl focus-visible:ring-violet-600 motion-reduce:transform-none"
+          >
+            <Sparkles aria-hidden className="size-4 transition-transform group-hover:rotate-12 group-hover:scale-110 motion-reduce:transition-none" />
+            Generate visual task
+          </Button>
+        </div>
+      </section>
       <DemoBanner source={source} />
 
-      <WorkflowRail />
+      <FeatureDashboard />
 
       {error && (
         <ErrorState
@@ -72,6 +91,7 @@ export function OverviewView() {
             hint="Single-scene tasks in the library"
             icon={<Sparkles aria-hidden className="size-4" />}
             loading={isLoading}
+            tone="violet"
           />
           <KpiCard
             label="Validated tasks"
@@ -79,6 +99,7 @@ export function OverviewView() {
             hint="Passed every validation check"
             icon={<CircleCheck aria-hidden className="size-4" />}
             loading={isLoading}
+            tone="mint"
           />
           <KpiCard
             label="Evaluation runs"
@@ -86,6 +107,7 @@ export function OverviewView() {
             hint="Completed model evaluations"
             icon={<Crosshair aria-hidden className="size-4" />}
             loading={isLoading}
+            tone="cyan"
           />
           <KpiCard
             label="Model accuracy"
@@ -93,6 +115,7 @@ export function OverviewView() {
             hint={hasEvaluations ? 'Share of scored answers that match reference' : 'No scored evaluations yet'}
             icon={<Gauge aria-hidden className="size-4" />}
             loading={isLoading}
+            tone="amber"
           />
         </div>
       </section>

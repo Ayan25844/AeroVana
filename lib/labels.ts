@@ -8,6 +8,7 @@ import type {
   ErrorCategory,
   FloodSeverity,
   GenerationStage,
+  HumanReviewStatus,
   OcclusionLevel,
   PipelineComponent,
   PipelineStatus,
@@ -75,6 +76,12 @@ export const VALIDATION_LABELS: Record<ValidationStatus, string> = {
   warning: 'Needs review',
   failed: 'Failed',
   pending: 'Pending',
+}
+
+export const HUMAN_REVIEW_STATUS_LABELS: Record<HumanReviewStatus, string> = {
+  unreviewed: 'Not reviewed',
+  approved: 'Approved',
+  flagged: 'Flagged',
 }
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
@@ -159,6 +166,7 @@ export const PIPELINE_STATUS_LABELS: Record<PipelineStatus, string> = {
 }
 
 export const PIPELINE_COMPONENT_LABELS: Record<PipelineComponent, string> = {
+  database: 'Database connectivity',
   scene_generation: 'Scene generation',
   ground_truth_generation: 'Ground-truth generation',
   question_generation: 'Question generation',

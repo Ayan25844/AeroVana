@@ -1,16 +1,17 @@
 'use client'
 
 import { useState } from 'react'
-import { CircleAlert, CircleCheck, CircleDashed, CircleX, Loader2, RefreshCw } from 'lucide-react'
+import { Check, CircleAlert, CircleCheck, CircleDashed, CircleX, Flag, Loader2, RefreshCw, RotateCcw } from 'lucide-react'
 import { DemoBadge, EmptyState, ValidationBadge } from '@/components/common/page-primitives'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api/client'
 import { useBackendHealth } from '@/lib/api/use-backend'
 import { revalidateDemoTask } from '@/lib/demo'
 import { formatDateTime } from '@/lib/format'
-import { VALIDATION_LABELS } from '@/lib/labels'
-import type { ValidationStatus, VisualTask } from '@/lib/types'
+import { HUMAN_REVIEW_STATUS_LABELS, VALIDATION_LABELS } from '@/lib/labels'
+import type { HumanReviewStatus, ValidationStatus, VisualTask } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 const CHECK_ICON: Record<ValidationStatus, { Icon: typeof CircleCheck; className: string }> = {
@@ -125,8 +126,91 @@ export function ValidationReport({ task, onRevalidated }: ValidationReportProps)
             </div>
           </>
         )}
+        {source === 'live' && (
+          <HumanReviewPanel
+            key={task.id}
+            task={task}
+            onUpdated={onRevalidated}
+          />
+        )}
       </CardContent>
     </Card>
+  )
+}
+
+function HumanReviewPanel({ task, onUpdated }: { task: VisualTask; onUpdated: () => void }) {
+  const [status, setStatus] = useState<HumanReviewStatus>(task.validation?.human_review_status ?? 'unreviewed')
+  const [notes, setNotes] = useState(task.validation?.human_review_notes ?? '')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+
+  const submitReview = async (nextStatus: HumanReviewStatus) => {
+    setSaving(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const updatedTask = await api.submitHumanReview(task.id, {
+        status: nextStatus,
+        notes: notes.trim() || null,
+      })
+      setStatus(updatedTask.validation?.human_review_status ?? nextStatus)
+      setNotes(updatedTask.validation?.human_review_notes ?? notes.trim())
+      setMessage(`Human review ${HUMAN_REVIEW_STATUS_LABELS[nextStatus].toLowerCase()}.`)
+      onUpdated()
+    } catch (reviewError) {
+      setError(reviewError instanceof Error ? reviewError.message : 'Human review could not be saved.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <section aria-labelledby="human-review-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 id="human-review-heading" className="text-sm font-semibold">Human visual review</h3>
+          <p className="text-xs text-muted-foreground">
+            Record an independent assessment. This does not change benchmark ground truth.
+          </p>
+        </div>
+        <span className={cn(
+          'rounded-full border px-2.5 py-1 text-xs font-medium transition-colors duration-200',
+          status === 'approved' && 'border-success/30 bg-success/10 text-success',
+          status === 'flagged' && 'border-warning/30 bg-warning/10 text-warning',
+          status === 'unreviewed' && 'border-border bg-background text-muted-foreground',
+        )}>
+          {HUMAN_REVIEW_STATUS_LABELS[status]}
+        </span>
+      </div>
+      <Textarea
+        value={notes}
+        onChange={(event) => setNotes(event.target.value)}
+        disabled={saving}
+        rows={2}
+        maxLength={2000}
+        aria-label="Human review notes"
+        placeholder="Optional notes about visual quality, objects, or evidence."
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" onClick={() => void submitReview('approved')} disabled={saving}>
+          {saving ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Check aria-hidden className="size-4" />}
+          Approve review
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => void submitReview('flagged')} disabled={saving}>
+          <Flag aria-hidden className="size-4" />
+          Flag an issue
+        </Button>
+        {status !== 'unreviewed' && (
+          <Button type="button" variant="ghost" size="sm" onClick={() => void submitReview('unreviewed')} disabled={saving}>
+            <RotateCcw aria-hidden className="size-4" />
+            Clear review
+          </Button>
+        )}
+      </div>
+      {message && <p role="status" className="text-xs text-success">{message}</p>}
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    </section>
   )
 }
 

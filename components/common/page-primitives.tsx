@@ -207,15 +207,23 @@ interface KpiCardProps {
   hint?: string
   icon: ReactNode
   loading?: boolean
+  tone?: 'violet' | 'cyan' | 'mint' | 'amber'
 }
 
-export function KpiCard({ label, value, hint, icon, loading }: KpiCardProps) {
+const KPI_TONE_CLASS: Record<NonNullable<KpiCardProps['tone']>, string> = {
+  violet: 'bg-primary/10 text-primary ring-primary/15',
+  cyan: 'bg-sky-500/10 text-sky-700 ring-sky-500/15',
+  mint: 'bg-emerald-500/10 text-emerald-700 ring-emerald-500/15',
+  amber: 'bg-amber-500/10 text-amber-800 ring-amber-500/15',
+}
+
+export function KpiCard({ label, value, hint, icon, loading, tone = 'violet' }: KpiCardProps) {
   return (
     <Card className="border-border bg-card shadow-sm shadow-black/20">
       <CardContent className="flex flex-col gap-4 p-5">
         <div className="flex items-start justify-between gap-3">
           <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</p>
-          <div className="flex size-8 items-center justify-center rounded-md bg-accent text-primary">{icon}</div>
+          <div className={cn('flex size-9 items-center justify-center rounded-xl ring-1', KPI_TONE_CLASS[tone])}>{icon}</div>
         </div>
         {loading ? (
           <Skeleton className="h-9 w-24 bg-muted" />

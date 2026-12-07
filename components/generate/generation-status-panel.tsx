@@ -101,7 +101,7 @@ function StageIcon({ done, active, failed }: { done: boolean; active: boolean; f
 
 function GeneratedResult({ task, onReset }: { task: VisualTask; onReset: () => void }) {
   return (
-    <div className="flex flex-col gap-4 border-t border-border pt-6">
+    <div className="flex flex-col gap-4 border-t border-border pt-6 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-300">
       <SceneImage
         src={task.image?.url ?? null}
         alt={`Generated synthetic flood-rescue scene for task ${task.id}`}

@@ -54,3 +54,43 @@ def isolated_db(tmp_path: Path) -> Path:
     settings = get_settings()
     apply_sqlite_migrations(settings.sqlite_path)
     return settings.sqlite_path
+
+
+@pytest.fixture()
+def curated_background_catalog(tmp_path: Path) -> Path:
+    """Provision one eligible synthetic background for tests that exercise real-background flows."""
+    from PIL import Image
+
+    from app.datasets.background_metadata import (
+        BackgroundMetadata,
+        BackgroundMetadataCatalog,
+        MaskMetrics,
+    )
+
+    curated_dir = tmp_path / "curated"
+    image_path = curated_dir / "test-background.png"
+    curated_dir.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (1024, 768), color=(70, 95, 110)).save(image_path, format="PNG")
+
+    entry = BackgroundMetadata(
+        background_id="test_background_001",
+        source_dataset="test",
+        original_filename=image_path.name,
+        local_path=str(image_path),
+        width=1024,
+        height=768,
+        sha256="test-background-sha256",
+        licence_name="Test fixture",
+        mask_metrics=MaskMetrics(validation_status="valid", flood_pixel_ratio=0.45),
+        environment_type="mixed",
+        camera_view="oblique",
+    )
+    catalog = BackgroundMetadataCatalog(
+        generated_at="2026-12-07T00:00:00+00:00",
+        manifest_path=str(curated_dir / "manifest.json"),
+        total_backgrounds=1,
+        entries=[entry],
+    )
+    catalog_path = curated_dir / "background_metadata.json"
+    catalog.save(catalog_path)
+    return catalog_path

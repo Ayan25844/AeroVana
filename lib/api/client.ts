@@ -7,8 +7,10 @@ import type {
   EvaluationRequest,
   EvaluationResult,
   HealthResponse,
+  HumanReviewRequest,
   ManualEvaluationRequest,
   NLPSceneSpecification,
+  OpenRouterKeyDiagnostic,
   ProposeAnnotationsRequest,
   SaveDraftAnnotationsRequest,
   SceneConfig,
@@ -76,7 +78,14 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       cache: 'no-store',
       signal: AbortSignal.timeout(timeoutMs),
     })
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      throw new ApiError(
+        `The AeroVana backend did not respond within ${Math.ceil(timeoutMs / 1000)} seconds. Try again or check the backend status.`,
+        0,
+        'timeout',
+      )
+    }
     throw new ApiError('Could not reach the AeroVana backend. Check the API base URL in Settings.', 0, 'network')
   }
 
@@ -144,6 +153,12 @@ export const api = {
       timeoutMs: SUBMISSION_TIMEOUT_MS,
     }),
 
+  submitHumanReview: (taskId: string, body: HumanReviewRequest) =>
+    request<VisualTask>(`/tasks/${encodeURIComponent(taskId)}/human-review`, {
+      method: 'POST',
+      body,
+    }),
+
   runEvaluation: (body: EvaluationRequest) =>
     request<EvaluationResult>('/evaluations/run', { method: 'POST', body, timeoutMs: SUBMISSION_TIMEOUT_MS }),
 
@@ -152,6 +167,9 @@ export const api = {
 
   getEvaluation: (evaluationId: string) =>
     request<EvaluationResult>(`/evaluations/${encodeURIComponent(evaluationId)}`),
+
+  diagnoseOpenRouterKey: () =>
+    request<OpenRouterKeyDiagnostic>('/evaluations/diagnostics/openrouter-key'),
 
   listBackgrounds: () => request<BackgroundCatalogItem[]>('/backgrounds'),
 

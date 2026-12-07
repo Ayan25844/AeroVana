@@ -325,10 +325,12 @@ def test_zero_generated_questions_still_fails_validation(isolated_db: str) -> No
 
 
 def test_generate_task_pending_validation_proposals_and_three_divisions(
-    isolated_db: str, tmp_path: Path
+    isolated_db: str, tmp_path: Path, curated_background_catalog: Path
 ) -> None:
     import pytest
+    from app.datasets.background_selector import BackgroundSelector
     from app.providers.image.agnes_image_provider import AgnesEditResult
+    from app.services.scene_planner import ScenePlanner
     from app.services.question_generator import QuestionGenerator
     from app.services.task_pipeline import TaskPipeline
 
@@ -370,6 +372,9 @@ def test_generate_task_pending_validation_proposals_and_three_divisions(
             )
 
     pipeline = TaskPipeline(
+        planner=ScenePlanner(
+            background_selector=BackgroundSelector(catalog_path=curated_background_catalog)
+        ),
         agnes_provider=StubAgnesImage(),  # type: ignore[arg-type]
         annotation_proposer=StubProposer(),  # type: ignore[arg-type]
     )
