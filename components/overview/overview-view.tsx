@@ -40,27 +40,27 @@ export function OverviewView() {
     <>
       <section
         aria-labelledby="overview-hero-title"
-        className="relative isolate mb-6 overflow-hidden rounded-[2rem] border border-violet-200/70 bg-gradient-to-br from-white via-violet-50/90 to-cyan-50/80 p-6 shadow-[0_24px_70px_-48px_rgba(91,70,160,0.42)] sm:p-8 lg:p-10"
+        className="relative isolate mb-6 overflow-hidden rounded-[2rem] border border-amber-200/80 bg-gradient-to-br from-white/95 via-amber-50/90 to-orange-50/75 p-6 shadow-[0_24px_70px_-48px_rgba(132,91,21,0.32)] backdrop-blur-2xl sm:p-8 lg:p-10"
       >
-        <div aria-hidden className="pointer-events-none absolute -top-24 -right-16 -z-10 size-72 rounded-full bg-violet-300/20 blur-3xl" />
-        <div aria-hidden className="pointer-events-none absolute -right-12 -bottom-36 -z-10 size-80 rounded-full bg-cyan-300/20 blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -top-24 -right-16 -z-10 size-72 rounded-full bg-amber-300/30 blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -right-12 -bottom-36 -z-10 size-80 rounded-full bg-rose-300/20 blur-3xl" />
         <div className="flex flex-col gap-7 md:flex-row md:items-end md:justify-between">
           <div className="max-w-3xl">
-            <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-violet-200 bg-white/75 px-3 py-1.5 text-[11px] font-semibold tracking-[0.14em] text-violet-700 uppercase shadow-sm">
+            <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-amber-200 bg-white/75 px-3 py-1.5 text-xs font-semibold tracking-[0.14em] text-amber-800 uppercase shadow-sm backdrop-blur-xl">
               <Sparkles aria-hidden className="size-3.5" />
               Aerial intelligence · Visual benchmarking
             </p>
             <h2 id="overview-hero-title" className="text-3xl leading-tight font-semibold tracking-[-0.04em] text-slate-950 sm:text-4xl lg:text-5xl">
               Make every aerial scene
-              <span className="text-violet-700"> measurable.</span>
+              <span className="text-amber-700"> measurable.</span>
             </h2>
-            <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
+            <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
               Generate flood-rescue scenes, verify ground truth, and see how vision models perform—all in one clear workflow.
             </p>
           </div>
           <Button
             render={<Link href="/generate" />}
-            className="group h-10 shrink-0 rounded-xl bg-violet-700 px-5 font-semibold text-white shadow-lg shadow-violet-700/20 transition duration-200 hover:-translate-y-0.5 hover:bg-violet-800 hover:shadow-xl focus-visible:ring-violet-600 motion-reduce:transform-none"
+            className="group h-10 shrink-0 rounded-xl bg-violet-700/90 px-5 font-semibold text-white shadow-lg shadow-violet-700/20 ring-1 ring-white/35 backdrop-blur-xl transition duration-200 hover:-translate-y-0.5 hover:bg-violet-800 hover:shadow-xl focus-visible:ring-violet-600 motion-reduce:transform-none"
           >
             <Sparkles aria-hidden className="size-4 transition-transform group-hover:rotate-12 group-hover:scale-110 motion-reduce:transition-none" />
             Generate visual task

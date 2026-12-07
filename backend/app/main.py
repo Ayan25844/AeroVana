@@ -30,6 +30,9 @@ async def lifespan(_app: FastAPI):
     else:
         apply_sqlite_migrations(settings.sqlite_path)
     verify_schema()
+    _app.state.annotation_proposal_client = httpx.Client(
+        timeout=settings.agnes_timeout_seconds
+    )
     try:
         yield
     finally:

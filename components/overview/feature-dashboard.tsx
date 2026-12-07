@@ -42,10 +42,10 @@ export function FeatureDashboard() {
     <section aria-labelledby="feature-dashboard-heading" className="mb-8">
       <div className="mb-4 flex items-end justify-between gap-3">
         <div>
-          <h2 id="feature-dashboard-heading" className="text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+          <h2 id="feature-dashboard-heading" className="text-sm font-semibold tracking-[0.14em] text-muted-foreground uppercase">
             Explore your workspace
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">Jump into a feature and keep your work moving.</p>
+          <p className="mt-1 text-sm text-muted-foreground sm:text-base">Jump into a feature and keep your work moving.</p>
         </div>
         <span className="hidden rounded-full border border-border bg-white/70 px-3 py-1 text-xs font-medium text-muted-foreground shadow-sm sm:inline-flex">
           4 tools · one workspace
@@ -56,17 +56,17 @@ export function FeatureDashboard() {
           <Link
             key={href}
             href={href}
-            className="group relative flex min-w-[240px] flex-1 snap-start items-center gap-3 overflow-hidden rounded-2xl border border-border bg-card/85 p-4 shadow-sm shadow-violet-950/5 backdrop-blur-lg transition duration-200 hover:-translate-y-1 hover:border-primary/30 hover:bg-white hover:shadow-xl hover:shadow-violet-950/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transform-none motion-reduce:transition-none"
+            className="group relative flex min-w-[240px] flex-1 snap-start items-center gap-3 overflow-hidden rounded-2xl border border-border bg-card/85 p-4 shadow-sm shadow-amber-950/5 backdrop-blur-lg transition duration-200 hover:-translate-y-1 hover:border-primary/30 hover:bg-white hover:shadow-xl hover:shadow-amber-950/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transform-none motion-reduce:transition-none"
           >
             <span aria-hidden className="absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-primary/30 to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
             <span className={cn('flex size-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br to-transparent ring-1 transition-transform duration-200 group-hover:scale-110', tone)}>
               <Icon aria-hidden className="size-5" />
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">{category}</span>
-              <span className="truncate text-sm font-semibold text-foreground">{title}</span>
-              <span className="truncate text-xs text-muted-foreground">{description}</span>
-              <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-primary">
+              <span className="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">{category}</span>
+              <span className="truncate text-base font-semibold text-foreground">{title}</span>
+              <span className="truncate text-sm text-muted-foreground">{description}</span>
+              <span className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-primary">
                 Open workspace
                 <ArrowUpRight aria-hidden className="size-3.5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 motion-reduce:transition-none" />
               </span>

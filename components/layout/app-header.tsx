@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { Menu } from 'lucide-react'
 import { BackendStatus } from '@/components/layout/backend-status'
 import { NotificationsPopover } from '@/components/layout/notifications-popover'
+import { PwaInstallButton } from '@/components/layout/pwa-install-button'
 import { Button } from '@/components/ui/button'
 import type { RouteInfo } from '@/lib/navigation'
 
@@ -51,13 +52,14 @@ export function AppHeader({ route, onOpenNavigation }: AppHeaderProps) {
             ))}
           </ol>
         </nav>
-        <h1 className="truncate text-base font-semibold tracking-tight md:text-lg">{route.title}</h1>
+        <h1 className="truncate text-lg font-semibold tracking-tight md:text-xl">{route.title}</h1>
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
         <div className="hidden md:block">
           <BackendStatus variant="header" />
         </div>
+        <PwaInstallButton />
         <NotificationsPopover />
       </div>
     </header>
