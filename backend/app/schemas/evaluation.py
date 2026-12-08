@@ -4,7 +4,6 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from app.schemas.scene import Capability
 from app.schemas.task import ScoringMethod, TaskSummary, VisualQuestion
 
 

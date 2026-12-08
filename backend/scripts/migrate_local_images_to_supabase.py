@@ -15,7 +15,6 @@ from typing import Any
 
 import psycopg
 from dotenv import load_dotenv
-from psycopg.rows import dict_row
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
@@ -139,7 +138,7 @@ def migrate_local_images(
 
 
 def main() -> int:
-    load_dotenv(BACKEND_DIR / ".env")
+    load_dotenv(BACKEND_DIR.parent / ".env")
     parser = argparse.ArgumentParser(
         description="Migrate existing local AeroVana scene PNGs to Supabase Storage."
     )

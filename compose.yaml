@@ -35,7 +35,7 @@ services:
       AEROVANA_CORS_ORIGINS: ${AEROVANA_CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       AEROVANA_FREE_ONLY_EVALUATION: "true"
     env_file:
-      - path: backend/.env.docker
+      - path: .env
         required: false
     volumes:
       - aerovana_compose_data:/app/backend/data

@@ -10,7 +10,7 @@ import { API_BASE_URL, APP_ENVIRONMENT_LABEL, APP_VERSION } from '@/lib/config'
 import { api } from '@/lib/api/client'
 import { useBackendHealth, useModelProviders } from '@/lib/api/use-backend'
 import { formatDateTime } from '@/lib/format'
-import { PIPELINE_COMPONENT_LABELS, PIPELINE_STATUS_LABELS, PROVIDER_STATUS_LABELS } from '@/lib/labels'
+import { PIPELINE_COMPONENT_LABELS, PIPELINE_STATUS_LABELS } from '@/lib/labels'
 import type { OpenRouterKeyDiagnostic, PipelineStatusEntry } from '@/lib/types'
 
 const OPENROUTER_DIAGNOSTIC_LABELS: Record<OpenRouterKeyDiagnostic['status'], string> = {

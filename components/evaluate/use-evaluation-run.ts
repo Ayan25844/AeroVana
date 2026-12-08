@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSWRConfig } from 'swr'
 import { api } from '@/lib/api/client'
 import { useBackendHealth, type DataSource } from '@/lib/api/use-backend'
@@ -44,6 +44,12 @@ export function useEvaluationRun() {
   const { mutate } = useSWRConfig()
   const [run, setRun] = useState<EvaluationRunState>(IDLE_STATE)
   const runRef = useRef(0)
+
+  useEffect(() => {
+    return () => {
+      runRef.current += 1
+    }
+  }, [])
 
   const reset = useCallback(() => {
     runRef.current += 1

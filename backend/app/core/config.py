@@ -9,14 +9,15 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 BASE_DIR = Path(__file__).resolve().parents[2]
+ROOT_DIR = BASE_DIR.parent
 VALID_ENVIRONMENTS = ("development", "production")
 
 
 class Settings(BaseSettings):
-    """Application settings loaded from environment variables and optional .env file."""
+    """Application settings loaded from environment variables and optional root .env file."""
 
     model_config = SettingsConfigDict(
-        env_file=str(BASE_DIR / ".env"),
+        env_file=(str(ROOT_DIR / ".env"), str(BASE_DIR / ".env")),
         env_file_encoding="utf-8",
         extra="ignore",
     )
