@@ -325,12 +325,48 @@ def test_zero_generated_questions_still_fails_validation(isolated_db: str) -> No
 
 
 def test_generate_task_pending_validation_proposals_and_three_divisions(
-    isolated_db: str, tmp_path: Path
+    isolated_db: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import pytest
+    from app.datasets.background_metadata import (
+        BackgroundMetadata,
+        BackgroundMetadataCatalog,
+        MaskMetrics,
+    )
     from app.providers.image.agnes_image_provider import AgnesEditResult
     from app.services.question_generator import QuestionGenerator
     from app.services.task_pipeline import TaskPipeline
+
+    datasets_dir = tmp_path / "datasets"
+    curated_dir = datasets_dir / "curated"
+    curated_dir.mkdir(parents=True, exist_ok=True)
+    bg_path = curated_dir / "bg_01.jpg"
+    Image.new("RGB", (1024, 768), color=(50, 90, 110)).save(bg_path, format="JPEG")
+    catalog = BackgroundMetadataCatalog(
+        generated_at="2026-12-06T00:00:00+00:00",
+        manifest_path=str(curated_dir / "manifest.json"),
+        total_backgrounds=1,
+        entries=[
+            BackgroundMetadata(
+                background_id="bg_test_01",
+                source_dataset="aifloodsense",
+                original_filename="bg_01.jpg",
+                local_path=str(bg_path),
+                image_exists=True,
+                width=1024,
+                height=768,
+                sha256="sha_bg_01",
+                licence_name="CC BY 4.0",
+                mask_metrics=MaskMetrics(validation_status="valid", flood_pixel_ratio=0.45),
+                environment_type="agricultural",
+                camera_view="top_down",
+                flood_severity="medium",
+            )
+        ],
+    )
+    catalog.save(curated_dir / "background_metadata.json")
+    monkeypatch.setenv("AEROVANA_DATASETS_DIR", str(datasets_dir))
+    get_settings.cache_clear()
 
     buf = io.BytesIO()
     Image.new("RGB", (1024, 768), color=(70, 95, 110)).save(buf, format="PNG")

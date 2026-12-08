@@ -15,9 +15,8 @@ import { formatInteger, formatPercent } from '@/lib/format'
 import { ERROR_CATEGORY_LABELS } from '@/lib/labels'
 import type { AccuracyBucket, AnalyticsFilters, AnalyticsSummary, CountBucket, DivisionComparisonReport } from '@/lib/types'
 
-const percentValue = (formatted: number | null) => (formatted === null ? null : formatted)
 const toAccuracyData = (buckets: AccuracyBucket[]): MetricDatum[] =>
-  buckets.map((bucket) => ({ key: bucket.key, label: bucket.label, value: percentValue(bucket.accuracy) }))
+  buckets.map((bucket) => ({ key: bucket.key, label: bucket.label, value: bucket.accuracy }))
 const toCountData = (buckets: CountBucket[]): MetricDatum[] =>
   buckets.map((bucket) => ({ key: bucket.key, label: bucket.label, value: bucket.count }))
 
@@ -41,7 +40,18 @@ export function AnalyticsView() {
       setDivisionReport(null)
       return
     }
-    void api.divisionComparison().then(setDivisionReport).catch(() => setDivisionReport(null))
+    let cancelled = false
+    void api
+      .divisionComparison()
+      .then((report) => {
+        if (!cancelled) setDivisionReport(report)
+      })
+      .catch(() => {
+        if (!cancelled) setDivisionReport(null)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [source])
 
   return (

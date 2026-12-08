@@ -191,8 +191,45 @@ def test_backgrounds_endpoint_lists_curated_catalog() -> None:
 
 
 def test_agnes_pipeline_auto_background_no_fake_gt_and_no_geometric_fallback(
-    isolated_db: str, tmp_path: Path
+    isolated_db: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from app.core.config import get_settings
+    from app.datasets.background_metadata import (
+        BackgroundMetadata,
+        BackgroundMetadataCatalog,
+        MaskMetrics,
+    )
+
+    datasets_dir = tmp_path / "datasets"
+    curated_dir = datasets_dir / "curated"
+    curated_dir.mkdir(parents=True, exist_ok=True)
+    bg_path = curated_dir / "bg_01.jpg"
+    Image.new("RGB", (1024, 768), color=(50, 90, 110)).save(bg_path, format="JPEG")
+    catalog = BackgroundMetadataCatalog(
+        generated_at="2026-12-06T00:00:00+00:00",
+        manifest_path=str(curated_dir / "manifest.json"),
+        total_backgrounds=1,
+        entries=[
+            BackgroundMetadata(
+                background_id="bg_test_01",
+                source_dataset="aifloodsense",
+                original_filename="bg_01.jpg",
+                local_path=str(bg_path),
+                image_exists=True,
+                width=1024,
+                height=768,
+                sha256="sha_bg_01",
+                licence_name="CC BY 4.0",
+                mask_metrics=MaskMetrics(validation_status="valid", flood_pixel_ratio=0.45),
+                environment_type="agricultural",
+                camera_view="top_down",
+                flood_severity="medium",
+            )
+        ],
+    )
+    catalog.save(curated_dir / "background_metadata.json")
+    monkeypatch.setenv("AEROVANA_DATASETS_DIR", str(datasets_dir))
+    get_settings.cache_clear()
     buf = io.BytesIO()
     Image.new("RGB", (1024, 768), color=(90, 115, 120)).save(buf, format="PNG")
     fake_png = buf.getvalue()

@@ -1,9 +1,7 @@
 .git
-.env
+.env*
 .next
 node_modules
-backend/.env
-backend/.env.docker
 backend/.venv
 backend/.pytest_cache
 backend/.pytest_tmp

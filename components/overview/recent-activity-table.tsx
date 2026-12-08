@@ -23,7 +23,7 @@ export function RecentActivityTable({ tasks }: { tasks: TaskSummary[] }) {
             <TableRow key={task.id} className="border-border">
               <TableCell className="font-mono text-xs">
                 <Link
-                  href={`/tasks/${task.id}`}
+                  href={`/tasks/${encodeURIComponent(task.id)}`}
                   className="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {task.id}

@@ -19,7 +19,7 @@ from app.renderers.procedural_flood_renderer import ProceduralFloodRenderer
 from app.repositories.task_repository import TaskRepository
 from app.schemas.nlp_scene import NLPSceneSpecification
 from app.schemas.scene import BenchmarkDivision, SceneConfig, default_transform_for_division
-from app.schemas.task import SceneEntity, SceneImage, TaskLifecycleStage, VisualTask
+from app.schemas.task import SceneEntity, SceneImage, VisualTask
 from app.services.agnes_annotation_proposer import (
     AgnesAnnotationProposer,
     AgnesProposalError,

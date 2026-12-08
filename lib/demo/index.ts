@@ -27,8 +27,6 @@ import type {
  * Nothing here is a benchmark result.
  */
 
-export const DEMO_CACHE_PREFIX = 'demo'
-
 interface DemoModel extends ModelProvider {
   /** Internal simulation parameter. Never shown in the UI. */
   simulatedAccuracy: number
@@ -233,10 +231,6 @@ const store: DemoStore = seedStore()
 
 function sortedTasks(): VisualTask[] {
   return [...store.tasks.values()].sort((a, b) => b.created_at.localeCompare(a.created_at))
-}
-
-export function getDemoModelsForRun(): ModelProvider[] {
-  return getDemoModelProviders()
 }
 
 export function createDemoTask(config: SceneConfig): VisualTask {

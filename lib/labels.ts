@@ -175,13 +175,6 @@ export function toOptions<T extends string>(values: readonly T[], labels: Record
   return values.map((value) => ({ value, label: labels[value] }))
 }
 
-export const ENVIRONMENT_OPTIONS = toOptions(ENVIRONMENTS, ENVIRONMENT_LABELS)
-export const FLOOD_SEVERITY_OPTIONS = toOptions(FLOOD_SEVERITIES, FLOOD_SEVERITY_LABELS)
-export const WEATHER_OPTIONS = toOptions(WEATHER_CONDITIONS, WEATHER_LABELS)
-export const CAMERA_OPTIONS = toOptions(CAMERA_PERSPECTIVES, CAMERA_LABELS)
-export const CAPABILITY_OPTIONS = toOptions(CAPABILITIES, CAPABILITY_LABELS)
-export const DIFFICULTY_OPTIONS = toOptions(DIFFICULTIES, DIFFICULTY_LABELS)
-
 /** Mapping from a question's capability to the error category a wrong answer most likely reflects. */
 export const CAPABILITY_ERROR_CATEGORY: Record<Capability, ErrorCategory> = {
   object_counting: 'counting_error',

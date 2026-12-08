@@ -54,11 +54,13 @@ def get_analytics_summary(
     all_evals = eval_repo.list_all()
 
     if from_date:
-        all_tasks = [t for t in all_tasks if t.created_at >= from_date]
-        all_evals = [e for e in all_evals if e.created_at >= from_date]
+        from_key = from_date[:10] if len(from_date) == 10 else from_date
+        all_tasks = [t for t in all_tasks if (t.created_at[:10] if len(from_date) == 10 else t.created_at) >= from_key]
+        all_evals = [e for e in all_evals if (e.created_at[:10] if len(from_date) == 10 else e.created_at) >= from_key]
     if to_date:
-        all_tasks = [t for t in all_tasks if t.created_at <= to_date]
-        all_evals = [e for e in all_evals if e.created_at <= to_date]
+        to_key = to_date[:10] if len(to_date) == 10 else to_date
+        all_tasks = [t for t in all_tasks if (t.created_at[:10] if len(to_date) == 10 else t.created_at) <= to_key]
+        all_evals = [e for e in all_evals if (e.created_at[:10] if len(to_date) == 10 else e.created_at) <= to_key]
 
     validated_tasks = sum(
         1 for t in all_tasks if t.validation and t.validation.status == "passed"

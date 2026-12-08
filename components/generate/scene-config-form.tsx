@@ -17,6 +17,7 @@ import {
   DIFFICULTY_LABELS,
   ENVIRONMENT_LABELS,
   FLOOD_SEVERITY_LABELS,
+  toOptions,
   WEATHER_LABELS,
 } from '@/lib/labels'
 import { SCENE_FORM_DEFAULTS, sceneFormSchema, toSceneConfig, type SceneFormValues } from '@/lib/schemas'
@@ -43,10 +44,6 @@ interface SceneConfigFormProps {
 }
 
 const MAX_RANDOM_SEED = 2_147_483_647
-
-function optionsFrom<T extends string>(values: readonly T[], labels: Record<T, string>) {
-  return values.map((value) => ({ value, label: labels[value] }))
-}
 
 export function SceneConfigForm({ disabled, onSubmit }: SceneConfigFormProps) {
   const form = useForm<SceneFormValues>({
@@ -246,7 +243,7 @@ export function SceneConfigForm({ disabled, onSubmit }: SceneConfigFormProps) {
                     id="environment"
                     value={field.value}
                     onValueChange={field.onChange}
-                    options={optionsFrom(ENVIRONMENTS, ENVIRONMENT_LABELS)}
+                    options={toOptions(ENVIRONMENTS, ENVIRONMENT_LABELS)}
                   />
                 )}
               />
@@ -260,7 +257,7 @@ export function SceneConfigForm({ disabled, onSubmit }: SceneConfigFormProps) {
                     id="flood_severity"
                     value={field.value}
                     onValueChange={field.onChange}
-                    options={optionsFrom(FLOOD_SEVERITIES, FLOOD_SEVERITY_LABELS)}
+                    options={toOptions(FLOOD_SEVERITIES, FLOOD_SEVERITY_LABELS)}
                   />
                 )}
               />
@@ -274,7 +271,7 @@ export function SceneConfigForm({ disabled, onSubmit }: SceneConfigFormProps) {
                     id="weather"
                     value={field.value}
                     onValueChange={field.onChange}
-                    options={optionsFrom(WEATHER_CONDITIONS, WEATHER_LABELS)}
+                    options={toOptions(WEATHER_CONDITIONS, WEATHER_LABELS)}
                   />
                 )}
               />
@@ -288,7 +285,7 @@ export function SceneConfigForm({ disabled, onSubmit }: SceneConfigFormProps) {
                     id="camera_perspective"
                     value={field.value}
                     onValueChange={field.onChange}
-                    options={optionsFrom(CAMERA_PERSPECTIVES, CAMERA_LABELS)}
+                    options={toOptions(CAMERA_PERSPECTIVES, CAMERA_LABELS)}
                   />
                 )}
               />
@@ -306,7 +303,7 @@ export function SceneConfigForm({ disabled, onSubmit }: SceneConfigFormProps) {
                     id="capability"
                     value={field.value}
                     onValueChange={field.onChange}
-                    options={optionsFrom(CAPABILITIES, CAPABILITY_LABELS)}
+                    options={toOptions(CAPABILITIES, CAPABILITY_LABELS)}
                   />
                 )}
               />
@@ -320,7 +317,7 @@ export function SceneConfigForm({ disabled, onSubmit }: SceneConfigFormProps) {
                     id="difficulty"
                     value={field.value}
                     onValueChange={field.onChange}
-                    options={optionsFrom(DIFFICULTIES, DIFFICULTY_LABELS)}
+                    options={toOptions(DIFFICULTIES, DIFFICULTY_LABELS)}
                   />
                 )}
               />
@@ -383,7 +380,7 @@ export function SceneConfigForm({ disabled, onSubmit }: SceneConfigFormProps) {
                     id="division"
                     value={field.value}
                     onValueChange={field.onChange}
-                    options={optionsFrom(BENCHMARK_DIVISIONS, DIVISION_LABELS)}
+                    options={toOptions(BENCHMARK_DIVISIONS, DIVISION_LABELS)}
                   />
                 )}
               />
