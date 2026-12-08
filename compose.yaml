@@ -39,6 +39,18 @@ services:
         required: false
     volumes:
       - aerovana_compose_data:/app/backend/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import json, urllib.request; health = json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=5)); raise SystemExit(0 if health.get('status') == 'ok' else 1)",
+        ]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
     restart: unless-stopped
 
   frontend:
