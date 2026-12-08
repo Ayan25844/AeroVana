@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import math
 import random
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 

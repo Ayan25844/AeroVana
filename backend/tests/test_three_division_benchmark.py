@@ -195,7 +195,6 @@ def test_agnes_pipeline_auto_background_no_fake_gt_and_no_geometric_fallback(
 ) -> None:
     from app.datasets.background_selector import BackgroundSelector
     from app.services.scene_planner import ScenePlanner
-
     buf = io.BytesIO()
     Image.new("RGB", (1024, 768), color=(90, 115, 120)).save(buf, format="PNG")
     fake_png = buf.getvalue()

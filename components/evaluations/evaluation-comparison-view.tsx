@@ -3,7 +3,6 @@
 import Link from 'next/link'
 import { ArrowLeft, Download } from 'lucide-react'
 import { DemoBanner, EmptyState, ErrorState, LoadingPanel, PageIntro, RunStatusBadge, ValidationBadge } from '@/components/common/page-primitives'
-import { SceneImage } from '@/components/common/scene-image'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -12,6 +11,7 @@ import { ApiError } from '@/lib/api/client'
 import { useBackendHealth, useEvaluationResult } from '@/lib/api/use-backend'
 import { formatDateTime, formatMilliseconds, formatPercent } from '@/lib/format'
 import { CAPABILITY_LABELS, ERROR_CATEGORY_LABELS, SCORING_LABELS } from '@/lib/labels'
+import { computeModelStats } from '@/lib/task-analytics'
 import type { Capability, EvaluationResult, ModelAnswer } from '@/lib/types'
 
 /** Capability rows shown in the comparison table; "Accuracy" is the overall score. */
@@ -136,30 +136,11 @@ function ComparisonContent({ result, source }: { result: EvaluationResult; sourc
                 <TableRow className="border-border">
                   <TableCell className="font-medium">Scored coverage</TableCell>
                   {result.models.map((model) => {
-                    const hasRecorded = (model.total_questions ?? 0) > 0
-                    const modelAns = result.answers.filter((a) => a.model_id === model.model_id)
-                    const total = hasRecorded ? (model.total_questions ?? 0) : result.questions.length
-                    const scored = hasRecorded
-                      ? (model.scored_questions ?? 0)
-                      : modelAns.filter((a) => a.score !== null && a.score !== undefined).length
-                    const correct = hasRecorded
-                      ? (model.correct_count ?? 0)
-                      : modelAns.filter((a) => a.is_correct === true).length
-                    const incorrect = hasRecorded
-                      ? (model.incorrect_count ?? 0)
-                      : modelAns.filter((a) => a.is_correct === false && a.error_category !== 'provider_error').length
-                    const fmtErr = hasRecorded
-                      ? (model.format_error_count ?? 0)
-                      : modelAns.filter((a) => a.error_category === 'format_error').length
-                    const apiErr = hasRecorded
-                      ? (model.provider_error_count ?? 0)
-                      : modelAns.filter(
-                          (a) => a.evaluation_status === 'error' || a.evaluation_status === 'provider_unavailable',
-                        ).length
+                    const stats = computeModelStats(model, result.questions, result.answers)
                     return (
                       <TableCell key={model.model_id} className="text-right font-mono text-xs tabular-nums">
-                        {total > 0
-                          ? `${scored}/${total} (${correct}✓ · ${incorrect}✗ · ${fmtErr} fmt · ${apiErr} api)`
+                        {stats.total > 0
+                          ? `${stats.scored}/${stats.total} (${stats.correct}✓ · ${stats.incorrect}✗ · ${stats.formatErrors} fmt · ${stats.providerErrors} api)`
                           : 'Coverage unavailable'}
                       </TableCell>
                     )
